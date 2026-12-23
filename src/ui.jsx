@@ -67,12 +67,45 @@ export function Secret(props) {
   )
 }
 
+/** Liste des provinces et de leurs villes, relue à chaque ouverture d'un formulaire. */
+export function usePlaces() {
+  const [places, setPlaces] = useState(store.savedPlaces)
+  useEffect(() => {
+    let on = true
+    store.loadPlaces().then((p) => { if (on) setPlaces(p) }).catch(() => { /* on garde la liste enregistrée */ })
+    return () => { on = false }
+  }, [])
+  return places
+}
+
+/** Province puis ville. Sans liste (serveur pas encore configuré), on laisse écrire la ville. */
+export function placeFields(places, required = true) {
+  if (!places.length) return [{ k: 'city', label: 'Ville', max: 60 }]
+  const cities = (v) => places.find((p) => String(p.id) === String(v.province_id))?.cities || []
+  return [
+    { k: 'province_id', label: 'Province', required, empty: 'Choisir une province', options: places.map((p) => [p.id, p.name]), resets: 'city_id' },
+    { k: 'city_id', label: 'Ville', required, empty: (v) => (v.province_id ? 'Choisir une ville' : 'Choisissez d\'abord la province'), options: (v) => cities(v).map((c) => [c.id, c.name]), disabled: (v) => !v.province_id },
+  ]
+}
+
+/** Un champ et son libellé, avec ses listes calculées à partir des autres valeurs. */
+export function FieldRow({ f, v, set }) {
+  const calc = (x) => (typeof x === 'function' ? x(v) : x)
+  return (
+    <div>
+      <label className="lbl" htmlFor={'f-' + f.k}>{f.label}</label>
+      <Field f={{ ...f, options: calc(f.options), empty: calc(f.empty), disabled: calc(f.disabled) }} value={v[f.k]}
+        onChange={(x) => set((o) => ({ ...o, [f.k]: x, ...(f.resets && { [f.resets]: '' }) }))} />
+    </div>
+  )
+}
+
 function Field({ f, value, onChange }) {
   const common = { className: 'field', id: 'f-' + f.k, value: value ?? '', onChange: (e) => onChange(e.target.value) }
   if (f.type === 'secret') return <Secret id={common.id} value={value ?? ''} onChange={onChange} />
   if (f.type === 'area') return <textarea {...common} maxLength={f.max} placeholder={f.placeholder} />
   if (f.options) {
-    return <select {...common}>{f.empty !== undefined && <option value="">{f.empty}</option>}{f.options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+    return <select {...common} disabled={f.disabled}>{f.empty !== undefined && <option value="">{f.empty}</option>}{f.options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
   }
   return <input {...common} type={f.type || 'text'} inputMode={f.inputMode} maxLength={f.max} placeholder={f.placeholder} />
 }
@@ -100,7 +133,7 @@ export function FormSheet({ title, text, fields, initial = {}, submit = 'Enregis
       <form onSubmit={go}>
         {text && <p>{text}</p>}
         {fields.filter((f) => !f.show || f.show(v)).map((f) => (
-          <div key={f.k}><label className="lbl" htmlFor={'f-' + f.k}>{f.label}</label><Field f={f} value={v[f.k]} onChange={(x) => setV((o) => ({ ...o, [f.k]: x }))} /></div>
+          <FieldRow key={f.k} f={f} v={v} set={setV} />
         ))}
         <div className="err" role="alert">{err}</div>
         <div className="btns">

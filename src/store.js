@@ -146,6 +146,15 @@ async function startSession(data) {
   startBackgroundSync()
 }
 
+/** Provinces et villes des listes déroulantes. La dernière liste reçue sert hors ligne. */
+const PLACES_KEY = 'cartable241.places'
+export function savedPlaces() { try { return JSON.parse(localStorage.getItem(PLACES_KEY)) || [] } catch { return [] } }
+export async function loadPlaces() {
+  const { provinces } = await http('/places')
+  try { localStorage.setItem(PLACES_KEY, JSON.stringify(provinces)) } catch { /* sans importance */ }
+  return provinces
+}
+
 export const checkInvite = (invite) => post('/invite', { invite })
 export async function register({ phone, name, code, confirm, invite, school }) {
   await startSession(await post('/register', { phone, name, code, code_confirmation: confirm, invite, school, device: deviceName() }))

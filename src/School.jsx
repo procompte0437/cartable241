@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import * as store from './store'
 import * as pdf from './pdf'
 import { average, mean, parseMark, parseStudents } from './calc'
-import { Confirm, Empty, FormSheet, PdfButton, Photo, SLOTS, Seg, Terms, avg20, dayLabel, frDate, isoDay, mark, plural, shareText, slotName, termName } from './ui.jsx'
+import { Confirm, Empty, FormSheet, PdfButton, Photo, SLOTS, Seg, Terms, avg20, dayLabel, frDate, isoDay, mark, placeFields, plural, shareText, slotName, termName, usePlaces } from './ui.jsx'
 import { NoticeCard } from './Notice.jsx'
 
 const { find, studentName, subjectOf, className, studentsOf, save } = store
@@ -241,15 +241,16 @@ function StaffView({ s, school, toast }) {
 
 function Settings({ school, toast }) {
   const [edit, setEdit] = useState(false)
+  const places = usePlaces()
   return <>
     <div className="card">
-      {[['Nom', school.name], ['Ville', school.city], ['Téléphone', school.phone], ['Chef d\'établissement', school.head], ['Année scolaire', school.year], ['Découpage', school.terms === 2 ? '2 semestres' : '3 trimestres']].map(([k, v]) => <div className="kv" key={k}><span>{k}</span><b>{v || '—'}</b></div>)}
+      {[['Nom', school.name], ['Province', school.province], ['Ville', school.city], ['Téléphone', school.phone], ['Chef d\'établissement', school.head], ['Année scolaire', school.year], ['Découpage', school.terms === 2 ? '2 semestres' : '3 trimestres']].map(([k, v]) => <div className="kv" key={k}><span>{k}</span><b>{v || '—'}</b></div>)}
     </div>
     <button className="btn wide dark" type="button" onClick={() => setEdit(true)}>Modifier</button>
     <h2>Abonnement</h2><div className="card"><div className="kv"><span>Accès jusqu'au</span><b>{new Date(school.endsAt).toLocaleDateString('fr-FR')}</b></div><div className="kv"><span>Formule</span><b>{school.status === 'essai' ? 'Essai gratuit' : 'Abonnement'}</b></div></div>
-    {edit && <FormSheet title="Réglages de l'école" text="Ces informations apparaissent sur les bulletins et les cartes." initial={{ ...school, terms: String(school.terms) }} onClose={() => setEdit(false)}
-      fields={[{ k: 'name', label: 'Nom', required: true, max: 80 }, { k: 'city', label: 'Ville', max: 60 }, { k: 'phone', label: 'Téléphone', type: 'tel', max: 30 }, { k: 'head', label: 'Chef d\'établissement', max: 60 }, { k: 'year', label: 'Année scolaire', required: true, max: 9 }, { k: 'terms', label: 'Découpage de l\'année', options: [['3', '3 trimestres'], ['2', '2 semestres']] }]}
-      onSubmit={async (v) => { await store.saveSchool({ name: v.name, city: v.city, phone: v.phone, head: v.head, year: v.year, terms: Number(v.terms) }); toast('Réglages enregistrés.') }} />}
+    {edit && <FormSheet title="Réglages de l'école" text="Ces informations apparaissent sur les bulletins et les cartes." initial={{ ...school, province_id: school.provinceId, city_id: school.cityId, terms: String(school.terms) }} onClose={() => setEdit(false)}
+      fields={[{ k: 'name', label: 'Nom', required: true, max: 80 }, ...placeFields(places, !!school.cityId), { k: 'phone', label: 'Téléphone', type: 'tel', max: 30 }, { k: 'head', label: 'Chef d\'établissement', max: 60 }, { k: 'year', label: 'Année scolaire', required: true, max: 9 }, { k: 'terms', label: 'Découpage de l\'année', options: [['3', '3 trimestres'], ['2', '2 semestres']] }]}
+      onSubmit={async (v) => { await store.saveSchool({ name: v.name, city: v.city, city_id: v.city_id || null, phone: v.phone, head: v.head, year: v.year, terms: Number(v.terms) }); toast('Réglages enregistrés.') }} />}
   </>
 }
 
