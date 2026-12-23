@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { App as NativeApp } from '@capacitor/app'
 import * as store from './store'
-import { FieldRow, FormSheet, Secret, SideNav, SyncDot, Top, handleBack, placeFields, usePlaces, useSideNav } from './ui.jsx'
+import { FieldRow, FormSheet, JoinSheet, Secret, SideNav, SyncDot, Top, handleBack, placeFields, usePlaces, useSideNav } from './ui.jsx'
 import SchoolSpace from './School.jsx'
 import FamilySpace from './Family.jsx'
 
@@ -27,11 +27,27 @@ function Welcome() {
   const [saved, setSaved] = useState(store.knownPhone)
   const [v, setV] = useState({ phone: '', name: '', code: '', confirm: '', invite: '', school: '', city: '', province_id: '', city_id: '' })
   const places = placeFields(usePlaces())
-  const [found, setFound] = useState(null)
+  const [found, setFound] = useState([]) // à qui appartiennent les codes vérifiés : un parent peut en donner plusieurs
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const set = (k) => (e) => setV((o) => ({ ...o, [k]: typeof e === 'string' ? e : e.target.value }))
-  const go = (m) => { setMode(m); setErr(''); setFound(null); setV((o) => ({ ...o, code: '', confirm: '' })) }
+  const go = (m) => { setMode(m); setErr(''); setFound([]); setV((o) => ({ ...o, code: '', confirm: '', invite: '' })) }
+
+  async function check() {
+    const code = v.invite.replace(/[^A-Za-z0-9]/g, '').toUpperCase()
+    if (!code) throw new Error('Entrez le code remis par l\'école.')
+    if (found.some((x) => x.code === code)) throw new Error('Ce code est déjà dans la liste.')
+    const inv = await store.checkInvite(code)
+    if (inv.type !== role) throw new Error('Ce code n\'est pas un code ' + { staff: 'enseignant', parent: 'parent', student: 'élève' }[role] + '.')
+    setFound([...found, { ...inv, code }])
+    setV((o) => ({ ...o, invite: '', name: o.name || (role === 'parent' ? '' : inv.name) }))
+  }
+  async function addChild() {
+    setErr('')
+    setBusy(true)
+    try { await check() } catch (x) { setErr(x.message) }
+    setBusy(false)
+  }
 
   async function submit(e) {
     e.preventDefault()
@@ -39,17 +55,12 @@ function Welcome() {
     setBusy(true)
     try {
       if (mode === 'login') return await store.login(saved || v.phone, v.code)
-      if (role !== 'school' && !found) {
-        const inv = await store.checkInvite(v.invite)
-        if (inv.type !== role) throw new Error('Ce code n\'est pas un code ' + { staff: 'enseignant', parent: 'parent', student: 'élève' }[role] + '.')
-        setFound(inv)
-        if (role !== 'parent') setV((o) => ({ ...o, name: o.name || inv.name }))
-        return
-      }
+      if (role !== 'school' && !found.length) return await check()
+      if (v.invite.trim()) throw new Error('Touchez « Ajouter » pour le code de cet enfant, ou effacez-le.')
       const missing = role === 'school' && (!v.school.trim() ? { label: 'Nom de l\'établissement' } : places.find((f) => f.required && !v[f.k]))
       if (missing) throw new Error('Remplissez « ' + missing.label + ' ».')
       if (v.code !== v.confirm) throw new Error('Les deux codes ne sont pas identiques.')
-      await store.register({ ...v, invite: role === 'school' ? null : v.invite, school: role === 'school' ? { name: v.school, city: v.city, city_id: v.city_id || null } : null })
+      await store.register({ ...v, invites: found.map((x) => x.code), school: role === 'school' ? { name: v.school, city: v.city, city_id: v.city_id || null } : null })
     } catch (x) {
       setErr(x.message)
       if (mode === 'login') setV((o) => ({ ...o, code: '' }))
@@ -93,24 +104,30 @@ function Welcome() {
     <main className="lock">
       <h1>{ROLES.find((r) => r[0] === role)[2]}</h1>
       <form onSubmit={submit}>
-        {invited && !found && <>
+        {invited && !found.length && <>
           <label className="lbl" htmlFor="invite">Code remis par l'école</label>
           <input id="invite" className="field code" autoCapitalize="characters" autoComplete="off" maxLength={14} placeholder="Ex : P7KQ2M9XD" value={v.invite} onChange={set('invite')} />
           <p className="hint">Vous n'avez pas de code ? Demandez-le au secrétariat de l'école. Si vous avez déjà un compte Cartable241, connectez-vous puis ajoutez ce code dans « Mon compte ».</p>
+          {role === 'parent' && <p className="hint">Plusieurs enfants ? Entrez un premier code, vous ajouterez les autres juste après.</p>}
         </>}
-        {found && <div className="found"><b>{found.name}</b><br />{found.school}</div>}
+        {found.map((x) => <div className="found row" key={x.code}><span className="grow"><b>{x.name}</b><br />{x.school}</span>{found.length > 1 && <button type="button" className="rowlink" aria-label={'Retirer ' + x.name} onClick={() => setFound(found.filter((y) => y !== x))}>Retirer</button>}</div>)}
+        {role === 'parent' && found.length > 0 && <>
+          <label className="lbl" htmlFor="invite">Un autre enfant ? Entrez son code</label>
+          <div className="addcode"><input id="invite" className="field code" autoCapitalize="characters" autoComplete="off" maxLength={14} placeholder="Facultatif" value={v.invite} onChange={set('invite')} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addChild() } }} />
+            <button type="button" className="btn out" disabled={busy || !v.invite.trim()} onClick={addChild}>Ajouter</button></div>
+        </>}
         {!invited && <>
           <label className="lbl" htmlFor="school">Nom de l'établissement</label><input id="school" className="field" maxLength={80} value={v.school} onChange={set('school')} />
           {places.map((f) => <FieldRow key={f.k} f={f} v={v} set={setV} />)}
         </>}
-        {(!invited || found) && <>
+        {(!invited || found.length > 0) && <>
           <label className="lbl" htmlFor="name">Votre nom</label><input id="name" className="field" maxLength={60} autoComplete="name" value={v.name} onChange={set('name')} />
           <label className="lbl" htmlFor="phone">Votre numéro de téléphone</label><input id="phone" className="field" type="tel" autoComplete="tel" placeholder="Ex : 077 12 34 56" value={v.phone} onChange={set('phone')} />
-          <label className="lbl" htmlFor="code">Choisissez un code (6 chiffres)</label><Secret id="code" value={v.code} onChange={set('code')} />
+          <label className="lbl" htmlFor="code">Choisissez un code (6 chiffres)</label><Secret id="code" choose value={v.code} onChange={set('code')} />
           <label className="lbl" htmlFor="confirm">Confirmez le code</label><Secret id="confirm" value={v.confirm} onChange={set('confirm')} />
         </>}
         <div className="err" role="alert">{err}</div>
-        <button className="btn dark" disabled={busy}>{busy ? 'Un instant…' : invited && !found ? 'Vérifier le code' : 'Créer mon compte'}</button>
+        <button className="btn dark" disabled={busy}>{busy ? 'Un instant…' : invited && !found.length ? 'Vérifier le code' : 'Créer mon compte'}</button>
       </form>
       <button className="btn out" type="button" onClick={() => go('role')}>Retour</button>
       <p className="hint">En créant un compte, vous acceptez la <a href="/confidentialite.html" target="_blank" rel="noreferrer">politique de confidentialité</a>.</p>
@@ -164,7 +181,7 @@ export function AccountView({ s, toast }) {
         <div className="kv"><span>Téléphone</span><b>{s.account.phone}</b></div>
       </div>
       <button className="btn wide dark" type="button" onClick={() => setModal('join')}>Ajouter un code de l'école</button>
-      <p className="hint">Un autre enfant, une autre école où vous enseignez : entrez son code, tout reste dans le même compte.</p>
+      <p className="hint">Un ou plusieurs enfants, une autre école où vous enseignez : entrez les codes, tout reste dans le même compte.</p>
       <button className="btn wide out" type="button" onClick={() => setModal('name')}>Modifier mon nom</button>
       <button className="btn wide out" type="button" onClick={() => setModal('code')}>Changer mon code d'accès</button>
       <button className="btn wide out" type="button" onClick={() => setModal('school')}>Créer une école</button>
@@ -172,10 +189,10 @@ export function AccountView({ s, toast }) {
       <button className="linkbtn red" type="button" onClick={() => setModal('delete')}>Supprimer mon compte</button>
       <p className="hint"><a href="/confidentialite.html" target="_blank" rel="noreferrer">Politique de confidentialité</a></p>
 
-      {modal === 'join' && <FormSheet title="Ajouter un code" fields={[{ k: 'invite', label: 'Code remis par l\'école', required: true, max: 14, placeholder: 'Ex : P7KQ2M9XD' }]} submit="Ajouter" onClose={close} onSubmit={async (v) => { await store.join(v.invite); toast('C\'est ajouté.') }} />}
+      {modal === 'join' && <JoinSheet onClose={close} />}
       {modal === 'name' && <FormSheet title="Mon nom" initial={{ name: s.account.name }} fields={[{ k: 'name', label: 'Nom', required: true, max: 60 }]} onClose={close} onSubmit={(v) => store.saveProfile(v.name)} />}
       {modal === 'code' && <FormSheet title="Changer mon code" text="Vos autres téléphones seront déconnectés." onClose={close}
-        fields={[{ k: 'current', label: 'Code actuel', type: 'secret', required: true }, { k: 'code', label: 'Nouveau code (6 chiffres)', type: 'secret', required: true }, { k: 'confirm', label: 'Confirmez le nouveau code', type: 'secret', required: true }]}
+        fields={[{ k: 'current', label: 'Code actuel', type: 'secret', required: true }, { k: 'code', label: 'Nouveau code (6 chiffres)', type: 'secret', choose: true, required: true }, { k: 'confirm', label: 'Confirmez le nouveau code', type: 'secret', required: true }]}
         onSubmit={async (v) => { await store.changeCode(v.current, v.code, v.confirm); toast('Code modifié.') }} />}
       {modal === 'school' && <FormSheet title="Créer une école" fields={[{ k: 'name', label: 'Nom de l\'établissement', required: true, max: 80 }, ...placeFields(places)]} submit="Créer" onClose={close} onSubmit={store.createSchool} />}
       {modal === 'logout' && <FormSheet title="Se déconnecter ?" fields={[]} danger={s.sync.pending > 0} submit="Se déconnecter" onClose={close} onSubmit={store.logout}

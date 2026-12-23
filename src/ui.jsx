@@ -62,15 +62,24 @@ export function Sheet({ title, large, onClose, children }) {
   )
 }
 
-export function Secret(props) {
+/** Code facile à deviner : on prévient, sans l'interdire. */
+function isWeak(code) {
+  if (code.length < 6) return false
+  const steps = new Set([...code].slice(1).map((d, i) => d - code[i]))
+  return (steps.size === 1 && Math.abs([...steps][0]) <= 1) || /^(\d{1,3})\1+$/.test(code)
+}
+
+/** choose : la personne choisit un nouveau code, on lui signale s'il est faible. */
+export function Secret({ choose, ...props }) {
   const [show, setShow] = useState(false)
-  return (
+  return <>
     <div className="secret">
       <input className="field" type={show ? 'text' : 'password'} inputMode="numeric" maxLength={6} autoComplete="off" placeholder="••••••" {...props}
         onChange={(e) => props.onChange(e.target.value.replace(/\D/g, ''))} />
       <button type="button" className="eye" onClick={() => setShow((v) => !v)} aria-label={show ? 'Masquer le code' : 'Afficher le code'}>{show ? '🙈' : '👁️'}</button>
     </div>
-  )
+    {choose && <div role="status">{isWeak(props.value) && <p className="weak"><b>Code faible.</b> Il est facile à deviner. Vous pouvez quand même le garder.</p>}</div>}
+  </>
 }
 
 /** Liste des provinces et de leurs villes, relue à chaque ouverture d'un formulaire. */
@@ -108,7 +117,7 @@ export function FieldRow({ f, v, set }) {
 
 function Field({ f, value, onChange }) {
   const common = { className: 'field', id: 'f-' + f.k, value: value ?? '', onChange: (e) => onChange(e.target.value) }
-  if (f.type === 'secret') return <Secret id={common.id} value={value ?? ''} onChange={onChange} />
+  if (f.type === 'secret') return <Secret id={common.id} choose={f.choose} value={value ?? ''} onChange={onChange} />
   if (f.type === 'area') return <textarea {...common} maxLength={f.max} placeholder={f.placeholder} />
   if (f.options) {
     return <select {...common} disabled={f.disabled}>{f.empty !== undefined && <option value="">{f.empty}</option>}{f.options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
@@ -147,6 +156,42 @@ export function FormSheet({ title, text, fields, initial = {}, submit = 'Enregis
           <button className={danger ? 'btn danger' : 'btn dark'} disabled={busy}>{busy ? '…' : submit}</button>
         </div>
         {onDelete && <button className="linkbtn red" type="button" disabled={busy} onClick={() => (sure ? run(onDelete) : setSure(true))}>{sure ? 'Toucher encore pour confirmer' : deleteLabel}</button>}
+      </form>
+    </Sheet>
+  )
+}
+
+/** Codes ajoutés un par un sur un compte connecté : la fenêtre reste ouverte pour le suivant. */
+export function JoinSheet({ parent, onClose }) {
+  const [code, setCode] = useState('')
+  const [added, setAdded] = useState([])
+  const [space, setSpace] = useState(null)
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+  async function add(e) {
+    e.preventDefault()
+    if (!code.trim()) return setErr('Entrez un code.')
+    setErr('')
+    setBusy(true)
+    try {
+      const who = await store.checkInvite(code)
+      if (parent && who.type !== 'parent') throw new Error('Ce code n\'est pas un code parent (P…).')
+      setSpace(await store.join(code))
+      setAdded((l) => [...l, who])
+      setCode('')
+    } catch (x) { setErr(x.message) }
+    setBusy(false)
+  }
+  const close = () => { if (space) store.setSpace(space); onClose() }
+  return (
+    <Sheet title={parent ? 'Ajouter un enfant' : 'Ajouter un code'} onClose={close}>
+      <form onSubmit={add}>
+        <p>{parent ? 'Entrez le code parent de chaque enfant, l\'un après l\'autre. Il commence par P.' : 'Entrez le code remis par l\'école. Vous pouvez en ajouter plusieurs, l\'un après l\'autre.'}</p>
+        {added.map((x, i) => <div className="found" key={i}><b>{x.name}</b> : ajouté<br />{x.school}</div>)}
+        <label className="lbl" htmlFor="join">{added.length ? 'Un autre code' : 'Code remis par l\'école'}</label>
+        <input id="join" className="field code" autoCapitalize="characters" autoComplete="off" maxLength={14} placeholder="Ex : P7KQ2M9XD" value={code} onChange={(e) => setCode(e.target.value)} />
+        <div className="err" role="alert">{err}</div>
+        <div className="btns"><button className="btn out" type="button" onClick={close}>{added.length ? 'Terminer' : 'Annuler'}</button><button className="btn dark" disabled={busy}>{busy ? '…' : 'Ajouter'}</button></div>
       </form>
     </Sheet>
   )

@@ -158,8 +158,8 @@ export async function loadPlaces() {
 }
 
 export const checkInvite = (invite) => post('/invite', { invite })
-export async function register({ phone, name, code, confirm, invite, school }) {
-  await startSession(await post('/register', { phone, name, code, code_confirmation: confirm, invite, school, device: deviceName() }))
+export async function register({ phone, name, code, confirm, invites, school }) {
+  await startSession(await post('/register', { phone, name, code, code_confirmation: confirm, invites, school, device: deviceName() }))
 }
 export async function login(phone, code) {
   await startSession(await post('/login', { phone, code, device: deviceName() }))
@@ -201,7 +201,13 @@ async function accountCall(path, json) {
   if (data.space) await setSpace(data.space)
   emit()
 }
-export const join = (invite) => accountCall('/join', { invite })
+/** Ajoute un code sans quitter la page ; renvoie l'espace à ouvrir ensuite. */
+export async function join(invite) {
+  const data = await post('/join', { invite })
+  await saveAccount(data.account)
+  emit()
+  return data.space
+}
 export const createSchool = (school) => accountCall('/schools', school)
 export const saveProfile = (name) => accountCall('/profile', { name })
 export const changeCode = (current_, code, confirm) => accountCall('/code', { current: current_, code, code_confirmation: confirm })

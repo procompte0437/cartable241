@@ -128,6 +128,10 @@ button.item:hover{background:var(--sel)}
 .roles{display:grid;gap:10px}.roles button{display:flex;gap:14px;align-items:center;background:var(--w);border:1px solid var(--line);border-radius:var(--r);padding:14px;text-align:left}.roles button:hover{border-color:var(--k)}.roles b{display:block;font-weight:600}.roles small{color:var(--mut)}.roles .ico{font-size:22px}
 .found{background:var(--y2);border-radius:var(--r);padding:12px 14px;margin:12px 0}
 
+/* codes */
+.weak{margin:6px 0 0;padding:8px 12px;border-radius:8px;background:var(--y2);font-size:14px;text-align:left}
+.found.row{display:flex;align-items:center;gap:12px}.found.row .grow{flex:1;min-width:0}.found.row .rowlink{width:auto;flex:none;text-decoration:underline}.addcode{display:flex;gap:8px}.addcode .field{flex:1;min-width:0}.addcode .btn{width:auto;margin:0;flex:none}
+
 /* emploi du temps et aide */
 .week{display:grid;gap:10px}.week section{background:var(--w);border:1px solid var(--line);border-radius:var(--r);padding:12px}.week section.today{border-color:var(--k)}
 .week h3{margin:0 0 8px;font-size:15px}.week .hint{margin:0}.week .today h3:after{content:" · aujourd'hui";font-weight:400;color:var(--mut)}
@@ -146,7 +150,7 @@ button.item:hover{background:var(--sel)}
 .pvc ul{list-style:none;padding:0;left:calc(30*var(--u));width:calc(32*var(--u));top:calc(24*var(--u))}.pvc li{margin-bottom:calc(1.4*var(--u))}
 .pvc .qr{right:calc(4*var(--u));top:calc(25*var(--u));width:calc(19*var(--u));height:calc(19*var(--u))}
 .pvc footer{left:calc(4*var(--u));right:calc(26*var(--u));bottom:calc(3*var(--u));font-size:calc(2.5*var(--u));color:#4A5D78}
-.btns.pvb{position:sticky;bottom:-20px;background:var(--w);padding:10px 0;flex-wrap:wrap}.btns.pvb .btn{min-width:0;padding-left:14px;padding-right:14px}.printonly{display:none}
+.btns.pvb{position:sticky;bottom:-24px;background:var(--w);padding:10px 0;flex-wrap:wrap}.btns.pvb .btn{min-width:0;padding-left:14px;padding-right:14px}.printonly{display:none}
 @page cartes{size:A4;margin:0}
 @media print{
   body:has(>.printonly){padding:0!important;margin:0;min-height:0;background:#fff}

@@ -19,8 +19,8 @@ const OFFLINE = ['Travailler sans internet', [
   ['Deux personnes modifient la même chose', ['La modification la plus récente est gardée.']],
 ]]
 const ACCOUNT = ['Mon compte', [
-  ['Changer mon code d\'accès', ['Ouvrez « Mon compte », puis « Changer mon code d\'accès ».', 'Vos autres appareils seront déconnectés.'], 'account', 'Ouvrir mon compte'],
-  ['Utiliser plusieurs écoles ou plusieurs enfants', ['Dans « Mon compte », touchez « Ajouter un code de l\'école ».', 'Pour passer d\'une école à l\'autre, utilisez « Changer d\'espace » en bas du menu.'], 'account', 'Ouvrir mon compte'],
+  ['Changer mon code d\'accès', ['Ouvrez « Mon compte », puis « Changer mon code d\'accès ».', 'L\'application vous prévient si le code est faible, comme 111111 ou 123456, mais elle l\'accepte.', 'Vos autres appareils seront déconnectés.'], 'account', 'Ouvrir mon compte'],
+  ['Utiliser plusieurs écoles ou plusieurs enfants', ['Dès l\'inscription, un parent peut entrer les codes de tous ses enfants, l\'un après l\'autre.', 'Plus tard, touchez « Ajouter un enfant » à l\'accueil, ou « Ajouter un code de l\'école » dans « Mon compte ».', 'Pour passer d\'une école à l\'autre, utilisez « Changer d\'espace » en bas du menu.'], 'account', 'Ouvrir mon compte'],
 ]]
 
 const GUIDES = {

@@ -12,10 +12,11 @@ import { CardPreview } from './Cards.jsx'
 import { Help } from './Help.jsx'
 import { Week } from './Timetable.jsx'
 import { NoticeCard } from './Notice.jsx'
-import { Confirm, Empty, FormSheet, PdfButton, Photo, Seg, Terms, avg20, dayLabel, frDate, mark, plural, slotName, termName } from './ui.jsx'
+import { Confirm, Empty, FormSheet, JoinSheet, PdfButton, Photo, Seg, Terms, avg20, dayLabel, frDate, mark, plural, slotName, termName } from './ui.jsx'
 
 export default function FamilySpace({ s, page, go, header, account, toast }) {
   const [id, setId] = useState(null)
+  const [adding, setAdding] = useState(false)
   const child = s.family.find((c) => c.id === id) || s.family[0]
   const unread = (child?.notices || []).filter((n) => n.sent_at > s.seenAt).length
   const items = [
@@ -29,8 +30,10 @@ export default function FamilySpace({ s, page, go, header, account, toast }) {
     {header({ title: titles[page.view], sub: child && (page.view === 'home' ? [child.class, child.school.name].filter(Boolean).join(' · ') : child.name), items, badge: unread })}
     {page.view === 'account' ? account : page.view === 'help' ? <main className="pad"><Help role="family" go={go} /></main> : <main className="pad narrow">
       {s.family.length > 1 && <Seg label="Enfant" value={child.id} onChange={setId} options={s.family.map((c) => [c.id, c.first_name])} />}
+      {page.view === 'home' && store.current()?.role === 'parent' && <button type="button" className="linkbtn" onClick={() => setAdding(true)}>+ Ajouter un enfant</button>}
       {s.alertsOff && page.view === 'home' && <div className="found"><b>Les notifications sont coupées.</b> Vous ne serez pas prévenu des absences. <button type="button" className="rowlink" style={{ textDecoration: 'underline' }} onClick={openAlertSettings}>Les activer</button></div>}
       {child ? <View key={child.id} s={s} c={child} go={go} toast={toast} unread={unread} /> : <Empty>{s.sync.running ? 'Chargement…' : s.sync.error || 'Aucun élève rattaché. Ajoutez un code dans « Mon compte ».'}</Empty>}
+      {adding && <JoinSheet parent onClose={() => setAdding(false)} />}
     </main>}
   </>
 }
