@@ -103,24 +103,58 @@ export function placeFields(places, required = true) {
   ]
 }
 
+const NEW = 'new'
+/**
+ * Établissement choisi dans la liste : sa province et sa ville se remplissent toutes seules.
+ * Choisir d'abord la province ou la ville raccourcit la liste ; une fois l'école choisie, elle redevient complète pour pouvoir changer. On n'écrit le nom que s'il n'y est pas.
+ */
+export function schoolFields(places) {
+  const typed = { k: 'school', label: 'Nom de l\'établissement', required: true, max: 80 }
+  if (!places.length) return [typed, ...placeFields(places)]
+  const [province, city] = placeFields(places)
+  const list = store.schools()
+  const cities = places.flatMap((p) => p.cities.map((c) => ({ ...c, province: p.id })))
+  const same = (a, b) => String(a) === String(b)
+  const unpick = (v) => (v.school_id === NEW ? {} : { school_id: '' })
+  const groups = (v) => cities.filter((c) => (v.school_id && v.school_id !== NEW) || (v.city_id ? same(c.id, v.city_id) : !v.province_id || same(c.province, v.province_id)))
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((c) => [c.name, (list || []).filter((x) => x.cityId === c.id).map((x) => [x.id, x.name + (x.taken ? ' (déjà inscrit)' : ''), x.taken])])
+    .filter(([, l]) => l.length)
+  return [
+    { k: 'school_id', label: 'Nom de l\'établissement', required: true, disabled: !list, groups,
+      empty: list === null ? 'Liste indisponible, vérifiez internet' : list ? 'Choisir l\'établissement' : 'Chargement…',
+      options: [[NEW, '+ Mon école n\'est pas dans la liste']],
+      fill: (id) => { if (!id) return { province_id: '', city_id: '' }; const c = cities.find((y) => y.id === list.find((x) => same(x.id, id))?.cityId); return c ? { province_id: c.province, city_id: c.id } : {} } },
+    { ...typed, label: 'Écrivez le nom de votre école', show: (v) => v.school_id === NEW },
+    { ...province, fill: (_, v) => ({ city_id: '', ...unpick(v) }) }, { ...city, fill: (_, v) => unpick(v) },
+  ]
+}
+/** Ce que le serveur attend : la fiche choisie, ou le nom d'une nouvelle école. */
+export function schoolValues(v) {
+  const id = v.school_id && v.school_id !== NEW ? Number(v.school_id) : null
+  return id ? { id } : { name: v.school, city: v.city, city_id: v.city_id || null }
+}
+
 /** Un champ et son libellé, avec ses listes calculées à partir des autres valeurs. */
 export function FieldRow({ f, v, set }) {
   const calc = (x) => (typeof x === 'function' ? x(v) : x)
   return (
     <div className={f.type === 'area' ? 'full' : undefined}>
       <label className="lbl" htmlFor={'f-' + f.k}>{f.label}</label>
-      <Field f={{ ...f, options: calc(f.options), empty: calc(f.empty), disabled: calc(f.disabled) }} value={v[f.k]}
-        onChange={(x) => set((o) => ({ ...o, [f.k]: x, ...(f.resets && { [f.resets]: '' }) }))} />
+      <Field f={{ ...f, options: calc(f.options), groups: calc(f.groups), empty: calc(f.empty), disabled: calc(f.disabled) }} value={v[f.k]}
+        onChange={(x) => set((o) => ({ ...o, [f.k]: x, ...(f.resets && { [f.resets]: '' }), ...f.fill?.(x, o) }))} />
     </div>
   )
 }
+
+const option = ([v, l, off]) => <option key={v} value={v} disabled={off}>{l}</option>
 
 function Field({ f, value, onChange }) {
   const common = { className: 'field', id: 'f-' + f.k, value: value ?? '', onChange: (e) => onChange(e.target.value) }
   if (f.type === 'secret') return <Secret id={common.id} choose={f.choose} value={value ?? ''} onChange={onChange} />
   if (f.type === 'area') return <textarea {...common} maxLength={f.max} placeholder={f.placeholder} />
   if (f.options) {
-    return <select {...common} disabled={f.disabled}>{f.empty !== undefined && <option value="">{f.empty}</option>}{f.options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+    return <select {...common} disabled={f.disabled}>{f.empty !== undefined && <option value="">{f.empty}</option>}{f.groups?.map(([name, l]) => <optgroup key={name} label={name}>{l.map(option)}</optgroup>)}{f.options.map(option)}</select>
   }
   return <input {...common} type={f.type || 'text'} inputMode={f.inputMode} maxLength={f.max} placeholder={f.placeholder} />
 }

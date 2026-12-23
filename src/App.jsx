@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { App as NativeApp } from '@capacitor/app'
 import * as store from './store'
-import { FieldRow, FormSheet, JoinSheet, Secret, SideNav, SyncDot, Top, handleBack, placeFields, usePlaces, useSideNav } from './ui.jsx'
+import { FieldRow, FormSheet, JoinSheet, Secret, SideNav, SyncDot, Top, handleBack, schoolFields, schoolValues, usePlaces, useSideNav } from './ui.jsx'
 import SchoolSpace from './School.jsx'
 import FamilySpace from './Family.jsx'
 
@@ -25,8 +25,8 @@ function Welcome() {
   const [mode, setMode] = useState('login') // login | role | form
   const [role, setRole] = useState(null)
   const [saved, setSaved] = useState(store.knownPhone)
-  const [v, setV] = useState({ phone: '', name: '', code: '', confirm: '', invite: '', school: '', city: '', province_id: '', city_id: '' })
-  const places = placeFields(usePlaces())
+  const [v, setV] = useState({ phone: '', name: '', code: '', confirm: '', invite: '', school: '', school_id: '', city: '', province_id: '', city_id: '' })
+  const fields = schoolFields(usePlaces()).filter((f) => !f.show || f.show(v))
   const [found, setFound] = useState([]) // à qui appartiennent les codes vérifiés : un parent peut en donner plusieurs
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
@@ -57,10 +57,10 @@ function Welcome() {
       if (mode === 'login') return await store.login(saved || v.phone, v.code)
       if (role !== 'school' && !found.length) return await check()
       if (v.invite.trim()) throw new Error('Touchez « Ajouter » pour le code de cet enfant, ou effacez-le.')
-      const missing = role === 'school' && (!v.school.trim() ? { label: 'Nom de l\'établissement' } : places.find((f) => f.required && !v[f.k]))
+      const missing = role === 'school' && fields.find((f) => f.required && !String(v[f.k]).trim())
       if (missing) throw new Error('Remplissez « ' + missing.label + ' ».')
       if (v.code !== v.confirm) throw new Error('Les deux codes ne sont pas identiques.')
-      await store.register({ ...v, invites: found.map((x) => x.code), school: role === 'school' ? { name: v.school, city: v.city, city_id: v.city_id || null } : null })
+      await store.register({ ...v, invites: found.map((x) => x.code), school: role === 'school' ? schoolValues(v) : null })
     } catch (x) {
       setErr(x.message)
       if (mode === 'login') setV((o) => ({ ...o, code: '' }))
@@ -116,10 +116,7 @@ function Welcome() {
           <div className="addcode"><input id="invite" className="field code" autoCapitalize="characters" autoComplete="off" maxLength={14} placeholder="Facultatif" value={v.invite} onChange={set('invite')} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addChild() } }} />
             <button type="button" className="btn out" disabled={busy || !v.invite.trim()} onClick={addChild}>Ajouter</button></div>
         </>}
-        {!invited && <>
-          <label className="lbl" htmlFor="school">Nom de l'établissement</label><input id="school" className="field" maxLength={80} value={v.school} onChange={set('school')} />
-          {places.map((f) => <FieldRow key={f.k} f={f} v={v} set={setV} />)}
-        </>}
+        {!invited && fields.map((f) => <FieldRow key={f.k} f={f} v={v} set={setV} />)}
         {(!invited || found.length > 0) && <>
           <label className="lbl" htmlFor="name">Votre nom</label><input id="name" className="field" maxLength={60} autoComplete="name" value={v.name} onChange={set('name')} />
           <label className="lbl" htmlFor="phone">Votre numéro de téléphone</label><input id="phone" className="field" type="tel" autoComplete="tel" placeholder="Ex : 077 12 34 56" value={v.phone} onChange={set('phone')} />
@@ -194,7 +191,7 @@ export function AccountView({ s, toast }) {
       {modal === 'code' && <FormSheet title="Changer mon code" text="Vos autres téléphones seront déconnectés." onClose={close}
         fields={[{ k: 'current', label: 'Code actuel', type: 'secret', required: true }, { k: 'code', label: 'Nouveau code (6 chiffres)', type: 'secret', choose: true, required: true }, { k: 'confirm', label: 'Confirmez le nouveau code', type: 'secret', required: true }]}
         onSubmit={async (v) => { await store.changeCode(v.current, v.code, v.confirm); toast('Code modifié.') }} />}
-      {modal === 'school' && <FormSheet title="Créer une école" fields={[{ k: 'name', label: 'Nom de l\'établissement', required: true, max: 80 }, ...placeFields(places)]} submit="Créer" onClose={close} onSubmit={store.createSchool} />}
+      {modal === 'school' && <FormSheet title="Créer une école" fields={schoolFields(places)} submit="Créer" onClose={close} onSubmit={(x) => store.createSchool(schoolValues(x))} />}
       {modal === 'logout' && <FormSheet title="Se déconnecter ?" fields={[]} danger={s.sync.pending > 0} submit="Se déconnecter" onClose={close} onSubmit={store.logout}
         text={s.sync.pending ? 'Attention : ' + s.sync.pending + ' modification(s) ne sont pas encore envoyées et seront perdues.' : 'Il faudra internet pour vous reconnecter.'} />}
       {modal === 'delete' && <FormSheet title="Supprimer mon compte" danger submit="Supprimer définitivement" onClose={close} fields={[{ k: 'code', label: 'Votre code d\'accès', type: 'secret', required: true }]}

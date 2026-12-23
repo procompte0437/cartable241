@@ -157,9 +157,27 @@ export async function loadPlaces() {
   return provinces
 }
 
+/** Établissements du pays : undefined le temps de les charger, null si le chargement a échoué. */
+let schoolList
+let schoolsAsked = false
+export function schools() {
+  if (!schoolsAsked) {
+    schoolsAsked = true
+    http('/places/schools').then((r) => { schoolList = r.schools }, (e) => {
+      schoolList = e.status === 404 ? [] : null
+      if (e.status !== 404) setTimeout(() => { forgetSchools(); emit() }, 5000) // nouvel essai
+    }).finally(emit)
+  }
+  return schoolList
+}
+/** Une école vient d'être prise ou créée : la liste sera relue. */
+function forgetSchools() { schoolsAsked = false }
+
 export const checkInvite = (invite) => post('/invite', { invite })
 export async function register({ phone, name, code, confirm, invites, school }) {
-  await startSession(await post('/register', { phone, name, code, code_confirmation: confirm, invites, school, device: deviceName() }))
+  try {
+    await startSession(await post('/register', { phone, name, code, code_confirmation: confirm, invites, school, device: deviceName() }))
+  } finally { if (school) forgetSchools() }
 }
 export async function login(phone, code) {
   await startSession(await post('/login', { phone, code, device: deviceName() }))
@@ -208,7 +226,9 @@ export async function join(invite) {
   emit()
   return data.space
 }
-export const createSchool = (school) => accountCall('/schools', school)
+export async function createSchool(school) {
+  try { await accountCall('/schools', school) } finally { forgetSchools() }
+}
 export const saveProfile = (name) => accountCall('/profile', { name })
 export const changeCode = (current_, code, confirm) => accountCall('/code', { current: current_, code, code_confirmation: confirm })
 export const saveSchool = (values) => accountCall('/schools/' + schoolId(), values)
