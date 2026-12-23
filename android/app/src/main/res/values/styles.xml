@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <color name="bandes">#12305A</color>
 
     <!-- Base application theme. -->
     <style name="AppTheme" parent="Theme.AppCompat.Light.DarkActionBar">
@@ -13,6 +14,8 @@
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
         <item name="android:background">@null</item>
+        <!-- Bandes du haut et du bas de l'ecran : bleu nuit, pour que l'heure et la batterie (blanches) se lisent. -->
+        <item name="android:windowBackground">@color/bandes</item>
     </style>
 
 

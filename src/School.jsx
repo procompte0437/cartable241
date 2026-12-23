@@ -4,7 +4,14 @@ import * as store from './store'
 import * as pdf from './pdf'
 import { average, mean, parseMark, parseStudents } from './calc'
 import { Confirm, Empty, FormSheet, PdfButton, Photo, SLOTS, Seg, Terms, avg20, dayLabel, frDate, isoDay, mark, placeFields, plural, shareText, slotName, termName, usePlaces } from './ui.jsx'
+import { FeesPanel, FeesView, PaymentTable, PaymentsView, StudentFees, UnpaidView } from './Fees.jsx'
+import { Icon } from './icons.jsx'
+import { CardPreview } from './Cards.jsx'
+import { Help } from './Help.jsx'
+import { TimetableView } from './Timetable.jsx'
+import { YearView } from './Year.jsx'
 import { NoticeCard } from './Notice.jsx'
+import { Panel, Pick, Table } from './Table.jsx'
 
 const { find, studentName, subjectOf, className, studentsOf, save } = store
 
@@ -13,16 +20,23 @@ export default function SchoolSpace({ s, page, go, header, account, toast }) {
   const school = store.current().school
   const toJustify = s.data.absences.filter((a) => a.parent_reason && !a.justified).length
   const items = boss ? [
-    { key: 'home', icon: '🏠', label: 'Accueil' },
-    { sep: 'Organisation' },
-    { key: 'classes', icon: '🏫', label: 'Classes et élèves' }, { key: 'subjects', icon: '📚', label: 'Matières' }, { key: 'staff', icon: '👩‍🏫', label: 'Personnel' },
+    { key: 'home', icon: 'home', label: 'Tableau de bord' },
+    { sep: 'Scolarité' },
+    { key: 'students', icon: 'students', label: 'Élèves' }, { key: 'classes', icon: 'classes', label: 'Classes' },
+    { key: 'subjects', icon: 'subjects', label: 'Matières' }, { key: 'staff', icon: 'staff', label: 'Personnel' },
     { sep: 'Vie scolaire' },
-    { key: 'roll', icon: '✋', label: 'Faire l\'appel' }, { key: 'absences', icon: '📅', label: 'Absences', badge: toJustify }, { key: 'courses', icon: '📝', label: 'Notes' },
-    { key: 'reports', icon: '🎓', label: 'Bulletins' }, { key: 'notices', icon: '📣', label: 'Messages' },
-    { sep: 'Établissement' }, { key: 'settings', icon: '⚙️', label: 'Réglages de l\'école' },
+    { key: 'roll', icon: 'roll', label: 'Appel' }, { key: 'absences', icon: 'absences', label: 'Absences et retards', badge: toJustify },
+    { key: 'timetable', icon: 'timetable', label: 'Emploi du temps' },
+    { sep: 'Évaluation' },
+    { key: 'courses', icon: 'grades', label: 'Notes' }, { key: 'reports', icon: 'reports', label: 'Bulletins' },
+    { sep: 'Finances' },
+    { key: 'fees', icon: 'fees', label: 'Frais' }, { key: 'payments', icon: 'payments', label: 'Paiements' }, { key: 'unpaid', icon: 'alert', label: 'Impayés' },
+    { sep: 'Établissement' },
+    { key: 'notices', icon: 'notices', label: 'Messages' }, { key: 'year', icon: 'year', label: 'Passage d\'année' }, { key: 'settings', icon: 'settings', label: 'Paramètres' },
   ] : [
-    { key: 'home', icon: '🏠', label: 'Accueil' }, { key: 'courses', icon: '📝', label: 'Notes' }, { key: 'roll', icon: '✋', label: 'Faire l\'appel' },
-    { key: 'absences', icon: '📅', label: 'Absences' }, { key: 'notices', icon: '📣', label: 'Devoirs et messages' },
+    { key: 'home', icon: 'home', label: 'Tableau de bord' }, { key: 'students', icon: 'students', label: 'Mes élèves' },
+    { key: 'courses', icon: 'grades', label: 'Notes' }, { key: 'roll', icon: 'roll', label: 'Appel' },
+    { key: 'absences', icon: 'absences', label: 'Absences et retards' }, { key: 'timetable', icon: 'timetable', label: 'Emploi du temps' }, { key: 'notices', icon: 'notices', label: 'Devoirs et messages' },
   ]
   const course = page.course && find('courses', page.course)
   const evaluation = page.evaluation && find('evaluations', page.evaluation)
@@ -31,28 +45,50 @@ export default function SchoolSpace({ s, page, go, header, account, toast }) {
   const views = {
     home: [school.name, boss ? 'Direction · ' + school.year : 'Enseignant · ' + school.year, () => <Home {...p} toJustify={toJustify} />],
     account: ['Mon compte', null, () => account],
+    help: ['Aide', 'Guide d\'utilisation', () => <Help role={boss ? 'direction' : 'teacher'} go={go} />],
+    timetable: ['Emploi du temps', school.year, () => <TimetableView {...p} />],
+    students: [boss ? 'Élèves' : 'Mes élèves', school.name, () => <Students {...p} />],
     classes: ['Classes', school.name, () => <Classes {...p} />],
     class: [className(page.uid), plural(studentsOf(page.uid).length, 'élève'), () => <ClassView {...p} uid={page.uid} />],
     student: [studentName(student), student && className(student.class_uid), () => (student ? <StudentView {...p} x={student} /> : <Empty>Cet élève n'est plus dans l'école.</Empty>)],
     subjects: ['Matières', school.name, () => <Subjects {...p} />],
     staff: ['Personnel', school.name, () => <StaffView {...p} />],
-    roll: ['Faire l\'appel', null, () => <Roll {...p} />],
-    absences: ['Absences', 'et retards', () => <Absences {...p} />],
-    courses: ['Notes', 'Choisissez une matière', () => <Courses {...p} />],
+    roll: ['Appel', 'Présences du jour', () => <Roll {...p} />],
+    absences: ['Absences et retards', school.name, () => <Absences {...p} start={page.only} />],
+    courses: ['Notes', 'Ouvrez une matière pour saisir les notes', () => <Courses {...p} />],
     course: [subjectOf(course), course && className(course.class_uid), () => (course ? <CourseView {...p} course={course} /> : <Empty>Cette matière n'est plus disponible.</Empty>)],
     evaluation: [evaluation?.title, evaluation && subjectOf(find('courses', evaluation.course_uid)) + ' · sur ' + mark(evaluation.max), () => (evaluation ? <GradeEntry {...p} evaluation={evaluation} /> : <Empty>Cette évaluation a été supprimée.</Empty>)],
     reports: ['Bulletins', school.year, () => <Reports {...p} />],
+    ...(boss && { // l'argent ne regarde que la direction
+      fees: ['Frais de scolarité', school.year, () => <FeesView {...p} />], payments: ['Paiements', school.year, () => <PaymentsView {...p} />], unpaid: ['Impayés', school.year, () => <UnpaidView {...p} />],
+      year: ['Passage d\'année', 'De ' + school.year + ' à l\'année suivante', () => <YearView {...p} />],
+    }),
     notices: [boss ? 'Messages' : 'Devoirs et messages', school.name, () => <Notices {...p} />],
-    settings: ['Réglages', school.name, () => <Settings {...p} />],
+    settings: ['Paramètres', school.name, () => <Settings {...p} />],
   }
   const [title, sub, body] = views[page.view]
   return <>{header({ title, sub, items, badge: boss ? toJustify : 0 })}{page.view === 'account' ? body() : <main className="pad">{body()}</main>}</>
 }
 
-const Item = ({ icon, title, sub, right, onClick }) => (
-  <button className="item" type="button" onClick={onClick}>{icon}<span className="grow"><b>{title}</b>{sub && <small>{sub}</small>}</span>{right}<span className="chev">›</span></button>
+const Item = ({ icon, title, sub, onClick }) => (
+  <button className="item" type="button" onClick={onClick}>{icon}<span className="grow"><b>{title}</b>{sub && <small>{sub}</small>}</span><span className="chev">›</span></button>
 )
-const Ico = ({ children }) => <span className="ico">{children}</span>
+
+const Who = ({ x }) => <span className="who"><Photo hash={x.photo_hash} path={store.studentPhotoPath(x.uid)} name={studentName(x)} /><span>{studentName(x)}</span></span>
+const Bad = ({ v }) => <span className={v !== null && v < 10 ? 'red' : ''}>{avg20(v)}</span>
+const Add = ({ children, ...p }) => <button className="btn dark" type="button" {...p}>+ {children}</button>
+const classOptions = (s, all) => [...(all ? [['', all]] : []), ...s.data.classes.map((c) => [c.uid, c.name])]
+
+/** Nombre de notes saisies et moyenne d'une évaluation, ramenée sur 20. */
+function evalStats(s) {
+  const by = new Map()
+  for (const g of s.data.grades) if (g.absent || g.value !== null) by.set(g.eval_uid, [...(by.get(g.eval_uid) || []), g])
+  return (e) => {
+    const l = by.get(e.uid) || []
+    const m = mean(l.map((g) => g.value))
+    return { count: l.length, avg: m === null || m === undefined ? null : m * 20 / e.max }
+  }
+}
 
 // ------------------------------------------------------------------ accueil
 
@@ -60,48 +96,91 @@ function Home({ s, go, boss, school, toJustify }) {
   const d = s.data
   const today = d.absences.filter((a) => a.day === isoDay())
   const { daysLeft } = store.access()
-  if (!boss) {
-    return <>
-      <div className="kpis">
-        <button type="button" className="hot" onClick={() => go('roll')}><b>✋</b><small>Faire l'appel</small></button>
-        <button type="button" onClick={() => go('absences')}><b>{today.length}</b><small>absents ou en retard</small></button>
-        <button type="button" onClick={() => go('notices')}><b>📣</b><small>Donner un devoir</small></button>
-      </div>
-      <h2>Mes classes</h2><Courses s={s} go={go} />
-    </>
-  }
-  const steps = [
+  const stats = evalStats(s)
+  const steps = boss ? [
     ['classes', 'Créer les classes', d.classes.length], ['subjects', 'Ajouter les matières', d.subjects.length], ['staff', 'Ajouter les enseignants', d.staff.length > 1],
-    ['classes', 'Donner les matières à chaque classe', d.courses.length], ['classes', 'Inscrire les élèves', d.students.length],
-  ]
-  const left = steps.filter((x) => !x[2])
+    ['classes', 'Donner les matières à chaque classe', d.courses.length], ['students', 'Inscrire les élèves', d.students.length],
+  ] : []
+  const started = steps.every((x) => x[2])
+  const biggest = Math.max(1, ...d.classes.map((c) => studentsOf(c.uid).length))
+  const evals = [...d.evaluations].sort((a, b) => b.held_on.localeCompare(a.held_on)).slice(0, 5)
+  const notices = [...d.notices].sort((a, b) => b.sent_at - a.sent_at).slice(0, 3)
   return <>
-    {daysLeft <= 15 && <div className="found" style={{ margin: '0 0 12px' }}><b>Il reste {plural(daysLeft, 'jour')} d'accès.</b> Pensez à renouveler l'abonnement de l'école.</div>}
+    {boss && daysLeft <= 15 && <div className="found" style={{ marginTop: 0 }}><b>Il reste {plural(daysLeft, 'jour')} d'accès.</b> Pensez à renouveler l'abonnement de l'école.</div>}
     <div className="kpis">
-      <button type="button" className="hot" onClick={() => go('classes')}><b>{d.students.length}</b><small>élèves</small></button>
-      <button type="button" onClick={() => go('classes')}><b>{d.classes.length}</b><small>classes</small></button>
-      <button type="button" onClick={() => go('absences')}><b>{today.length}</b><small>absents aujourd'hui</small></button>
+      <button type="button" onClick={() => go('students')}><b>{d.students.length}</b><small>élèves inscrits</small></button>
+      <button type="button" onClick={() => go(boss ? 'classes' : 'courses')}><b>{d.classes.length}</b><small>classes</small></button>
+      {boss ? <button type="button" onClick={() => go('staff')}><b>{d.staff.filter((t) => t.role === 'teacher').length}</b><small>enseignants</small></button>
+        : <button type="button" onClick={() => go('courses')}><b>{d.evaluations.length}</b><small>évaluations</small></button>}
+      <button type="button" onClick={() => go('absences')}><b className={today.length ? 'red' : ''}>{today.length}</b><small>absents ou en retard aujourd'hui</small></button>
     </div>
-    {left.length > 0 && <><h2>Pour démarrer</h2>{steps.map(([view, label, ok], i) => <Item key={label} icon={<Ico>{ok ? '✅' : i + 1}</Ico>} title={label} onClick={() => go(view)} />)}</>}
-    {toJustify > 0 && <Item icon={<Ico>💬</Ico>} title={plural(toJustify, 'motif') + ' à vérifier'} sub="Des parents ont expliqué une absence" onClick={() => go('absences')} />}
-    <h2>Raccourcis</h2>
-    <Item icon={<Ico>✋</Ico>} title="Faire l'appel" onClick={() => go('roll')} />
-    <Item icon={<Ico>📝</Ico>} title="Notes" sub={plural(d.evaluations.length, 'évaluation')} onClick={() => go('courses')} />
-    <Item icon={<Ico>🎓</Ico>} title="Bulletins" sub={'Année ' + school.year} onClick={() => go('reports')} />
-    <Item icon={<Ico>📣</Ico>} title="Messages" sub="Écrire aux familles ou aux enseignants" onClick={() => go('notices')} />
+    <div className="actions quick">
+      <button className="btn dark" type="button" onClick={() => go('roll')}><Icon name="roll" />Faire l'appel</button>
+      <button className="btn out" type="button" onClick={() => go('courses')}><Icon name="grades" />Saisir des notes</button>
+      {boss && <button className="btn out" type="button" onClick={() => go('reports')}><Icon name="reports" />Préparer les bulletins</button>}
+      <button className="btn out" type="button" onClick={() => go('notices')}><Icon name="notices" />{boss ? 'Écrire un message' : 'Donner un devoir'}</button>
+    </div>
+    {toJustify > 0 && boss && <div className="found"><b>{plural(toJustify, 'motif')} d'absence à vérifier.</b> Des parents ont écrit à l'école. <button type="button" className="rowlink" style={{ textDecoration: 'underline' }} onClick={() => go('absences', { only: 'ask' })}>Voir</button></div>}
+    <div className="cols">
+      <div className="stackv">
+        {!started && <Panel title="Mettre l'école en route"><div className="list" style={{ margin: 0 }}>{steps.map(([view, label, ok], i) => <Item key={label} icon={<span className={'ico' + (ok ? ' ok' : '')}>{ok ? <Icon name="check" /> : i + 1}</span>} title={label} onClick={() => go(view)} />)}</div></Panel>}
+        <Panel title="Absents et retards du jour" link="Tout voir" onLink={() => go('absences')}>
+          {today.length === 0 ? <Empty>Personne n'est signalé aujourd'hui.</Empty> : <div className="tablewrap"><table><tbody>{today.slice(0, 8).map((a) => <tr key={a.uid}><td><b>{studentName(find('students', a.student_uid))}</b><small>{className(a.class_uid)} · {slotName(a.slot)}</small></td><td className="n"><Kind a={a} /></td></tr>)}</tbody></table></div>}
+        </Panel>
+        <Panel title="Dernières évaluations" link="Toutes les notes" onLink={() => go('courses')}>
+          {evals.length === 0 ? <Empty>Aucune évaluation pour le moment.</Empty> : <div className="tablewrap"><table><tbody>{evals.map((e) => { const c = find('courses', e.course_uid); return <tr key={e.uid}><td><button type="button" className="rowlink" onClick={() => go('evaluation', { evaluation: e.uid })}>{e.title}</button><small>{subjectOf(c)} · {className(c?.class_uid)} · {frDate(e.held_on)}</small></td><td className="n"><b><Bad v={stats(e).avg} /></b><small>moyenne</small></td></tr> })}</tbody></table></div>}
+        </Panel>
+      </div>
+      <div className="stackv">
+        <Panel title="Effectif par classe" link={boss ? 'Gérer les classes' : null} onLink={() => go('classes')}>
+          {d.classes.length === 0 ? <Empty>Aucune classe pour le moment.</Empty> : <div className="tablewrap"><table><tbody>{d.classes.slice(0, 12).map((c) => { const n = studentsOf(c.uid).length; return <tr key={c.uid}><td>{boss ? <button type="button" className="rowlink" onClick={() => go('class', { uid: c.uid })}>{c.name}</button> : <b>{c.name}</b>}</td><td style={{ width: '50%' }}><span className="meter"><i style={{ width: n / biggest * 100 + '%' }} /></span></td><td className="n">{plural(n, 'élève')}</td></tr> })}</tbody></table></div>}
+        </Panel>
+        {boss && <FeesPanel s={s} school={school} go={go} />}
+        <Panel title="Derniers messages" link="Tout voir" onLink={() => go('notices')}>
+          {notices.length === 0 ? <Empty>Aucun message.</Empty> : notices.map((n) => <div className="kv" key={n.uid}><span>{n.title}</span><small className="mut">{new Date(n.sent_at).toLocaleDateString('fr-FR')}</small></div>)}
+        </Panel>
+        {boss && <Panel title="Année scolaire"><div className="kv"><span>Année</span><b>{school.year}</b></div><div className="kv"><span>Découpage</span><b>{school.terms === 2 ? '2 semestres' : '3 trimestres'}</b></div></Panel>}
+      </div>
+    </div>
   </>
 }
 
 // ------------------------------------------------------------------ organisation (direction)
 
+const studentCols = (s, boss, withClass) => [
+  { label: 'Élève', cell: (x) => <Who x={x} />, sort: studentName },
+  { label: 'Matricule', cell: (x) => x.matricule || '—', sort: (x) => x.matricule },
+  ...(withClass ? [{ label: 'Classe', cell: (x) => className(x.class_uid), sort: (x) => className(x.class_uid) }] : []),
+  { label: 'Sexe', opt: true, cell: (x) => ({ F: 'Fille', M: 'Garçon' }[x.sex] || '—'), sort: (x) => x.sex },
+  { label: 'Naissance', opt: true, cell: (x) => (x.birth_date ? frDate(x.birth_date) : '—'), sort: (x) => x.birth_date },
+  ...(boss ? [{ label: 'Famille', cell: (x) => <span className={'pill ' + (x.parents ? 'ok' : '')}>{x.parents ? plural(x.parents, 'parent connecté', 'parents connectés') : 'Pas connectée'}</span>, sort: (x) => x.parents || 0 }] : []),
+]
+const studentText = (x) => [x.last_name, x.first_name, x.last_name, x.matricule, className(x.class_uid)].join(' ')
+
+function Students({ s, go, boss }) {
+  const [cls, setCls] = useState('')
+  const [add, setAdd] = useState(false)
+  const lost = s.data.students.some((x) => !find('classes', x.class_uid))
+  const rows = s.data.students.filter((x) => !cls || (cls === 'none' ? !find('classes', x.class_uid) : x.class_uid === cls))
+  const ready = s.data.classes.length > 0
+  return <>
+    {boss && !ready && <div className="found" style={{ marginTop: 0 }}>Créez d'abord une classe pour pouvoir inscrire des élèves. <button type="button" className="rowlink" style={{ textDecoration: 'underline' }} onClick={() => go('classes')}>Créer une classe</button></div>}
+    <Table label="Élèves" rows={rows} cols={studentCols(s, boss, true)} search={studentText} placeholder="Nom, matricule ou classe" unit={['élève']} onOpen={(x) => go('student', { student: x.uid })}
+      tools={<Pick label="Classe" value={cls} onChange={setCls} options={[...classOptions(s, 'Toutes les classes'), ...(lost ? [['none', 'Sans classe']] : [])]} />}
+      action={boss && <Add disabled={!ready} onClick={() => setAdd(true)}>Nouvel élève</Add>} empty="Aucun élève inscrit." />
+    {add && <FormSheet title="Nouvel élève" initial={{ class_uid: find('classes', cls) ? cls : '' }} submit="Inscrire" onClose={() => setAdd(false)} onSubmit={(v) => save('students', { ...v, uid: store.newUid('e') })}
+      fields={[...STUDENT_FIELDS, { k: 'class_uid', label: 'Classe', options: classOptions(s), empty: 'Choisir…', required: true }]} />}
+  </>
+}
+
 function Classes({ s, go }) {
   const [add, setAdd] = useState(false)
-  const lost = s.data.students.filter((x) => !find('classes', x.class_uid))
+  const rows = s.data.classes.map((c) => { const l = studentsOf(c.uid); return { ...c, n: l.length, f: l.filter((x) => x.sex === 'F').length, m: l.filter((x) => x.sex === 'M').length, k: s.data.courses.filter((x) => x.class_uid === c.uid).length } })
   return <>
-    <button className="btn wide dark" type="button" onClick={() => setAdd(true)}>+ Nouvelle classe</button>
-    {s.data.classes.length === 0 && <Empty>Aucune classe. Commencez par la première : 6e A, CM2…</Empty>}
-    {s.data.classes.map((c) => <Item key={c.uid} icon={<Ico>🏫</Ico>} title={c.name} sub={plural(studentsOf(c.uid).length, 'élève') + ' · ' + plural(s.data.courses.filter((x) => x.class_uid === c.uid).length, 'matière')} onClick={() => go('class', { uid: c.uid })} />)}
-    {lost.length > 0 && <><h2>Élèves sans classe</h2>{lost.map((x) => <Item key={x.uid} title={studentName(x)} onClick={() => go('student', { student: x.uid })} />)}</>}
+    <Table label="Classes" rows={rows} search={(c) => c.name} placeholder="Rechercher une classe" unit={['classe']} onOpen={(c) => go('class', { uid: c.uid })} empty="Aucune classe. Commencez par la première : 6e A, CM2…"
+      action={<Add onClick={() => setAdd(true)}>Nouvelle classe</Add>}
+      cols={[{ label: 'Classe', cell: (c) => c.name, sort: (c) => c.name }, { label: 'Effectif', num: true, cell: (c) => c.n, sort: (c) => c.n }, { label: 'Filles', num: true, opt: true, cell: (c) => c.f, sort: (c) => c.f },
+        { label: 'Garçons', num: true, opt: true, cell: (c) => c.m, sort: (c) => c.m }, { label: 'Matières', num: true, cell: (c) => c.k, sort: (c) => c.k }]} />
     {add && <FormSheet title="Nouvelle classe" fields={[{ k: 'name', label: 'Nom de la classe', required: true, max: 40, placeholder: 'Ex : 6e A' }]} submit="Créer" onClose={() => setAdd(false)}
       onSubmit={(v) => save('classes', { uid: store.newUid('k'), name: v.name, position: Math.max(0, ...s.data.classes.map((c) => c.position)) + 1 })} />}
   </>
@@ -116,10 +195,8 @@ const STUDENT_FIELDS = [
 function ClassView({ s, go, uid, toast, school }) {
   const [tab, setTab] = useState('students')
   const [modal, setModal] = useState(null)
-  const [q, setQ] = useState('')
   const close = () => setModal(null)
   const list = studentsOf(uid)
-  const shown = list.filter((x) => studentName(x).toLowerCase().includes(q.trim().toLowerCase()))
   const courses = s.data.courses.filter((c) => c.class_uid === uid)
   const cls = find('classes', uid)
   if (!cls) return <Empty>Cette classe a été supprimée.</Empty>
@@ -127,24 +204,20 @@ function ClassView({ s, go, uid, toast, school }) {
   return <>
     <Seg label="Classe" value={tab} onChange={setTab} options={[['students', 'Élèves'], ['courses', 'Matières'], ['docs', 'Documents']]} />
     {tab === 'students' && <>
-      <div className="row2"><button className="btn dark" type="button" onClick={() => setModal('add')}>+ Élève</button><button className="btn out" type="button" onClick={() => setModal('paste')}>Coller une liste</button></div>
-      {list.length > 8 && <input className="field" type="search" aria-label="Rechercher un élève" placeholder="Rechercher un élève" style={{ marginBottom: 10 }} value={q} onChange={(e) => setQ(e.target.value)} />}
-      {shown.length === 0 && <Empty>{q ? 'Aucun élève à ce nom.' : 'Aucun élève dans cette classe.'}</Empty>}
-      {shown.map((x) => <Item key={x.uid} icon={<Photo hash={x.photo_hash} path={store.studentPhotoPath(x.uid)} name={studentName(x)} />} title={studentName(x)} onClick={() => go('student', { student: x.uid })}
-        sub={(x.matricule || 'Sans matricule') + (x.parents ? ' · ' + plural(x.parents, 'parent connecté', 'parents connectés') : '')} />)}
+      <Table label="Élèves de la classe" rows={list} cols={studentCols(s, true, false)} search={studentText} placeholder="Nom ou matricule" unit={['élève']} onOpen={(x) => go('student', { student: x.uid })} empty="Aucun élève dans cette classe."
+        action={<><button className="btn out" type="button" onClick={() => setModal('paste')}>Coller une liste</button><Add onClick={() => setModal('add')}>Élève</Add></>} />
       <button className="linkbtn" type="button" onClick={() => setModal('rename')}>Modifier la classe</button>
     </>}
-    {tab === 'courses' && <>
-      <button className="btn wide dark" type="button" disabled={!s.data.subjects.length} onClick={() => setModal({ course: {} })}>+ Matière dans cette classe</button>
-      {!s.data.subjects.length && <><Empty>Ajoutez d'abord les matières de l'école.</Empty><button className="btn wide" type="button" onClick={() => go('subjects')}>Ajouter les matières</button></>}
-      {courses.map((c) => <Item key={c.uid} icon={<Ico>📚</Ico>} title={subjectOf(c)} sub={'Coef. ' + mark(c.coef) + ' · ' + (find('staff', c.staff_uid)?.name || 'Sans enseignant')} onClick={() => setModal({ course: c })} />)}
-    </>}
+    {tab === 'courses' && (s.data.subjects.length === 0 ? <><Empty>Ajoutez d'abord les matières de l'école.</Empty><button className="btn wide" type="button" onClick={() => go('subjects')}>Ajouter les matières</button></>
+      : <Table label="Matières de la classe" rows={courses} onOpen={(c) => setModal({ course: c })} unit={['matière']} empty="Aucune matière dans cette classe." action={<Add onClick={() => setModal({ course: {} })}>Matière dans cette classe</Add>}
+        cols={[{ label: 'Matière', cell: subjectOf, sort: subjectOf }, { label: 'Enseignant', cell: (c) => find('staff', c.staff_uid)?.name || 'Sans enseignant', sort: (c) => find('staff', c.staff_uid)?.name }, { label: 'Coefficient', num: true, cell: (c) => mark(c.coef), sort: (c) => c.coef }]} />)}
     {tab === 'docs' && (list.length === 0 ? <Empty>Inscrivez d'abord des élèves.</Empty> : <>
-      <PdfButton toast={toast} className="btn wide dark" run={() => pdf.cards(school, list, cls.name)}>Cartes scolaires</PdfButton><p className="hint">Une carte par élève, avec sa photo et un QR code, à découper.</p>
+      <button type="button" className="btn wide dark" onClick={() => setModal('cards')}>Cartes scolaires</button><p className="hint">Une carte par élève, avec sa photo et un QR code, à découper.</p>
       <PdfButton toast={toast} className="btn wide out" run={() => pdf.codes(school, list, cls.name)}>Codes des familles</PdfButton><p className="hint">Un coupon par élève, à remettre aux parents en main propre.</p>
       <PdfButton toast={toast} className="btn wide out" run={() => pdf.classList(school, list, cls.name)}>Liste de la classe</PdfButton>
     </>)}
 
+    {modal === 'cards' && <CardPreview people={list.map((x) => pdf.cardOf(school, x, cls.name))} name={'Cartes ' + cls.name} toast={toast} onClose={close} />}
     {modal === 'add' && <FormSheet title="Nouvel élève" fields={STUDENT_FIELDS} submit="Inscrire" onClose={close} onSubmit={(v) => save('students', { ...v, uid: store.newUid('e'), class_uid: uid })} />}
     {modal === 'paste' && <FormSheet title="Coller une liste" submit="Inscrire" onClose={close} text="Un élève par ligne, copié depuis Excel ou séparé par des points-virgules : Nom ; Prénom ; Sexe (F ou M) ; Naissance ; Matricule. Seul le nom est obligatoire."
       fields={[{ k: 'list', label: 'Élèves', type: 'area', required: true, placeholder: 'Mba ; Aïcha ; F ; 12/03/2014 ; 26-001' }]}
@@ -157,7 +230,7 @@ function ClassView({ s, go, uid, toast, school }) {
         toast(plural(fresh.length, 'élève inscrit', 'élèves inscrits') + (rows.length > fresh.length ? ', ' + (rows.length - fresh.length) + ' déjà présent(s).' : '.'))
       }} />}
     {modal === 'rename' && <FormSheet title="Modifier la classe" initial={{ name: cls.name }} fields={[{ k: 'name', label: 'Nom de la classe', required: true, max: 40 }]} onClose={close} onSubmit={(v) => save('classes', { uid, name: v.name })}
-      onDelete={async () => { if (list.length || courses.length) throw new Error('Retirez d\'abord ses élèves et ses matières.'); await store.remove('classes', uid) }} />}
+      onDelete={async () => { if (list.length || courses.length || s.data.fees.some((f) => f.class_uid === uid)) throw new Error('Retirez d\'abord ses élèves, ses matières et ses frais.'); await store.remove('classes', uid) }} />}
     {modal?.course && <FormSheet title={modal.course.uid ? subjectOf(modal.course) : 'Ajouter une matière'} initial={{ coef: '1', ...modal.course, ...(modal.course.uid && { coef: String(modal.course.coef) }) }} onClose={close}
       fields={[...(modal.course.uid ? [] : [{ k: 'subject_uid', label: 'Matière', options: free.map((m) => [m.uid, m.name]), empty: 'Choisir…', required: true }]),
         { k: 'staff_uid', label: 'Enseignant', options: s.data.staff.map((t) => [t.uid, t.name]), empty: 'Pas encore' }, { k: 'coef', label: 'Coefficient', inputMode: 'decimal', required: true }]}
@@ -171,7 +244,7 @@ function StudentView({ s, x, boss, school, toast }) {
   const [busy, setBusy] = useState(false)
   const close = () => setModal(null)
   const abs = s.data.absences.filter((a) => a.student_uid === x.uid)
-  const reports = s.data.reports.filter((r) => r.student_uid === x.uid).sort((a, b) => a.term - b.term)
+  const reports = s.data.reports.filter((r) => r.student_uid === x.uid).sort((a, b) => (a.data.year + a.term).localeCompare(b.data.year + b.term))
   async function pick(e) {
     const file = e.target.files[0]
     e.target.value = ''
@@ -180,22 +253,31 @@ function StudentView({ s, x, boss, school, toast }) {
     try { await store.uploadPhoto(x.uid, file); toast('Photo enregistrée.') } catch (err) { toast(err.message) } finally { setBusy(false) }
   }
   return <>
-    <div className="big"><Photo big hash={x.photo_hash} path={store.studentPhotoPath(x.uid)} name={studentName(x)} /><div className="grow"><small>{className(x.class_uid)} · {x.matricule || 'sans matricule'}</small><small>{x.birth_date ? 'Né(e) le ' + frDate(x.birth_date) : 'Naissance non précisée'}{x.birth_place ? ' à ' + x.birth_place : ''}</small></div></div>
-    {boss && <>
-      <div className="row2"><label className="btn out">{busy ? 'Envoi…' : 'Choisir une photo'}<input type="file" accept="image/*" hidden disabled={busy} onChange={pick} /></label><button className="btn out" type="button" onClick={() => setModal('edit')}>Modifier</button></div>
-      <h2>Accès de la famille</h2>
-      <div className="card">
-        {x.parent_code ? <>
-          <div className="kv"><span>Code parent<br /><small className="mut">{x.parents ? plural(x.parents, 'parent connecté', 'parents connectés') : 'Personne encore'}</small></span><b className="code">{x.parent_code}</b></div>
-          <div className="kv"><span>Code élève<br /><small className="mut">{x.has_account ? 'Élève connecté' : 'Pas encore utilisé'}</small></span><b className="code">{x.student_code}</b></div>
-        </> : <p className="hint">Les codes arrivent dès que l'élève est synchronisé (il faut internet).</p>}
-      </div>
-      {x.parent_code && <div className="row2"><button className="btn dark" type="button" onClick={() => shareText('Cartable241 – ' + school.name + '\nSuivez la scolarité de ' + studentName(x) + ' : installez Cartable241, choisissez « Je suis parent » et entrez le code ' + x.parent_code, toast)}>Partager le code parent</button><button className="btn out" type="button" onClick={() => setModal('codes')}>Changer les codes</button></div>}
-      <PdfButton toast={toast} className="btn wide out" run={() => pdf.cards(school, [x], className(x.class_uid))}>Carte scolaire</PdfButton>
-      {reports.map((r) => <PdfButton key={r.uid} toast={toast} className="btn wide out" run={() => pdf.reports([r.data])}>Bulletin du {termName(r.term, school.terms)}</PdfButton>)}
-    </>}
+    <div className="cols">
+      <Panel title="Identité" link={boss ? 'Modifier' : null} onLink={() => setModal('edit')}>
+        <div className="who" style={{ marginBottom: 8 }}><Photo big hash={x.photo_hash} path={store.studentPhotoPath(x.uid)} name={studentName(x)} />
+          {boss && <label className="btn sm out">{busy ? 'Envoi…' : 'Choisir une photo'}<input type="file" accept="image/*" hidden disabled={busy} onChange={pick} /></label>}</div>
+        {[['Nom', x.last_name], ['Prénom', x.first_name], ['Classe', className(x.class_uid)], ['Matricule', x.matricule], ['Sexe', { F: 'Fille', M: 'Garçon' }[x.sex]], ['Date de naissance', x.birth_date && frDate(x.birth_date)], ['Lieu de naissance', x.birth_place]].map(([k, v]) => <div className="kv" key={k}><span>{k}</span><b>{v || '—'}</b></div>)}
+      </Panel>
+      {boss && <div className="stackv">
+        <Panel title="Accès de la famille">
+          {x.parent_code ? <>
+            <div className="kv"><span>Code parent<br /><small className="mut">{x.parents ? plural(x.parents, 'parent connecté', 'parents connectés') : 'Personne encore'}</small></span><b className="code">{x.parent_code}</b></div>
+            <div className="kv"><span>Code élève<br /><small className="mut">{x.has_account ? 'Élève connecté' : 'Pas encore utilisé'}</small></span><b className="code">{x.student_code}</b></div>
+            <div className="actions" style={{ marginBottom: 0 }}><button className="btn sm dark" type="button" onClick={() => shareText('Cartable241 – ' + school.name + '\nSuivez la scolarité de ' + studentName(x) + ' : installez Cartable241, choisissez « Je suis parent » et entrez le code ' + x.parent_code, toast)}>Partager le code parent</button><button className="btn sm out" type="button" onClick={() => setModal('codes')}>Changer les codes</button></div>
+          </> : <p className="hint">Les codes arrivent dès que l'élève est synchronisé (il faut internet).</p>}
+        </Panel>
+        <StudentFees s={s} school={school} x={x} toast={toast} />
+        <Panel title="Documents"><div className="actions" style={{ margin: 0 }}>
+          <button type="button" className="btn sm out" onClick={() => setModal('card')}>Carte scolaire</button>
+          {reports.map((r) => <PdfButton key={r.uid} toast={toast} className="btn sm out" run={() => pdf.reports([r.data])}>Bulletin du {termName(r.term, r.data.terms)}{r.data.year !== school.year && ' ' + r.data.year}</PdfButton>)}
+        </div></Panel>
+      </div>}
+    </div>
+    {boss && <><h2>Paiements</h2><PaymentTable s={s} school={school} toast={toast} hideName rows={s.data.payments.filter((p) => p.student_uid === x.uid)} /></>}
     <h2>Absences et retards</h2>
-    {abs.length === 0 ? <Empty>Aucune absence.</Empty> : abs.map((a) => <AbsenceRow key={a.uid} a={a} boss={boss} hideName />)}
+    <AbsenceTable rows={abs} boss={boss} hideName />
+    {modal === 'card' && <CardPreview people={[pdf.cardOf(school, x, className(x.class_uid))]} name={'Carte ' + studentName(x)} toast={toast} onClose={close} />}
     {modal === 'edit' && <FormSheet title="Modifier l'élève" initial={x} fields={[...STUDENT_FIELDS, { k: 'class_uid', label: 'Classe', options: s.data.classes.map((c) => [c.uid, c.name]), empty: 'Sans classe' }]} onClose={close} onSubmit={(v) => save('students', v)}
       deleteLabel="Retirer cet élève et effacer ses données" onDelete={() => store.remove('students', x.uid)} />}
     {modal === 'codes' && <Confirm title="Changer les codes ?" danger submit="Changer" text="Les parents et l'élève déjà connectés perdront l'accès. Il faudra leur remettre les nouveaux codes." onClose={close} onSubmit={async () => { await store.renewCodes('students', x.uid); toast('Nouveaux codes prêts.') }} />}
@@ -207,10 +289,12 @@ const COMMON = ['Français', 'Mathématiques', 'Anglais', 'Histoire-Géographie'
 function Subjects({ s }) {
   const [modal, setModal] = useState(null)
   const list = s.data.subjects
+  const rows = list.map((m) => { const c = s.data.courses.filter((x) => x.subject_uid === m.uid); return { ...m, classes: c.map((x) => className(x.class_uid)), staff: [...new Set(c.map((x) => find('staff', x.staff_uid)?.name).filter(Boolean))] } })
   return <>
-    <button className="btn wide dark" type="button" onClick={() => setModal({})}>+ Nouvelle matière</button>
-    {list.length === 0 && <><Empty>Aucune matière pour le moment.</Empty><button className="btn wide" type="button" onClick={() => save('subjects', COMMON.map((name, i) => ({ uid: store.newUid('m') + i, name, position: i + 1 })))}>Ajouter les matières courantes</button><p className="hint">{COMMON.join(', ')}. Vous pourrez en retirer.</p></>}
-    {list.map((m) => <Item key={m.uid} icon={<Ico>📚</Ico>} title={m.name} onClick={() => setModal(m)} />)}
+    <Table label="Matières" rows={rows} search={(m) => m.name + ' ' + m.staff.join(' ')} placeholder="Matière ou enseignant" unit={['matière']} onOpen={(m) => setModal(find('subjects', m.uid))} empty="Aucune matière pour le moment."
+      action={<Add onClick={() => setModal({})}>Nouvelle matière</Add>}
+      cols={[{ label: 'Matière', cell: (m) => m.name, sort: (m) => m.name }, { label: 'Classes', cell: (m) => m.classes.join(', ') || '—', sort: (m) => m.classes.length }, { label: 'Enseignants', cell: (m) => m.staff.join(', ') || '—', sort: (m) => m.staff[0] }]} />
+    {list.length === 0 && <><button className="btn wide" type="button" onClick={() => save('subjects', COMMON.map((name, i) => ({ uid: store.newUid('m') + i, name, position: i + 1 })))}>Ajouter les matières courantes</button><p className="hint">{COMMON.join(', ')}. Vous pourrez en retirer.</p></>}
     {modal && <FormSheet title={modal.uid ? 'Modifier la matière' : 'Nouvelle matière'} initial={modal} fields={[{ k: 'name', label: 'Nom', required: true, max: 60 }]} onClose={() => setModal(null)}
       onSubmit={(v) => save('subjects', { uid: modal.uid || store.newUid('m'), name: v.name, position: modal.position ?? list.length + 1 })}
       onDelete={modal.uid && (async () => { if (s.data.courses.some((c) => c.subject_uid === modal.uid)) throw new Error('Cette matière est enseignée dans une classe : retirez-la d\'abord de la classe.'); await store.remove('subjects', modal.uid) })} />}
@@ -223,16 +307,14 @@ function StaffView({ s, school, toast }) {
   const fields = [{ k: 'name', label: 'Nom', required: true, max: 60, placeholder: 'Ex : M. Nguema' }, { k: 'phone', label: 'Téléphone', type: 'tel', max: 30 }]
   const role = { k: 'role', label: 'Rôle', options: [['teacher', 'Enseignant : ses classes seulement'], ['direction', 'Direction : accès à tout']] }
   return <>
-    <button className="btn wide dark" type="button" onClick={() => setModal({ role: 'teacher' })}>+ Ajouter une personne</button>
+    <Table label="Personnel" rows={s.data.staff} search={(t) => t.name + ' ' + (t.phone || '')} placeholder="Nom ou téléphone" unit={['personne']} onOpen={setModal}
+      action={<Add onClick={() => setModal({ role: 'teacher' })}>Ajouter une personne</Add>}
+      cols={[{ label: 'Nom', cell: (t) => t.name, sort: (t) => t.name }, { label: 'Rôle', cell: (t) => (t.role === 'direction' ? 'Direction' : 'Enseignant'), sort: (t) => t.role }, { label: 'Téléphone', cell: (t) => t.phone || '—', sort: (t) => t.phone },
+        { label: 'Matières', num: true, cell: (t) => s.data.courses.filter((c) => c.staff_uid === t.uid).length, sort: (t) => s.data.courses.filter((c) => c.staff_uid === t.uid).length },
+        { label: 'Accès', cell: (t) => (t.invite_code ? <span className="code">{t.invite_code}</span> : <span className={'pill ' + (t.joined ? 'ok' : 'wait')}>{t.joined ? 'Connecté' : 'À synchroniser'}</span>) },
+        { label: 'Actions', act: true, cell: (t) => (t.invite_code ? <button className="btn sm dark" type="button" onClick={() => shareText('Cartable241 – ' + school.name + '\nBonjour ' + t.name + ', installez Cartable241, choisissez « Je suis enseignant » et entrez le code ' + t.invite_code, toast)}>Partager le code</button>
+          : t.uid !== 'owner' && t.joined && <button className="btn sm out" type="button" onClick={() => setRenew(t)}>Couper l'accès</button>) }]} />
     <p className="hint">Chaque personne reçoit un code pour créer son compte. Le code ne sert qu'une fois.</p>
-    {s.data.staff.map((t) => (
-      <div className="card" key={t.uid}>
-        <div className="kv"><span><b style={{ textAlign: 'left', display: 'block' }}>{t.name}</b><small className="mut">{t.role === 'direction' ? 'Direction' : 'Enseignant'} · {plural(s.data.courses.filter((c) => c.staff_uid === t.uid).length, 'matière')}</small></span>
-          <span className={'pill ' + (t.joined ? 'ok' : 'wait')}>{t.joined ? 'Connecté' : t.invite_code ? 'Code à remettre' : 'À synchroniser'}</span></div>
-        {t.invite_code && <div className="kv"><b className="code">{t.invite_code}</b><button className="btn sm dark" type="button" onClick={() => shareText('Cartable241 – ' + school.name + '\nBonjour ' + t.name + ', installez Cartable241, choisissez « Je suis enseignant » et entrez le code ' + t.invite_code, toast)}>Partager</button></div>}
-        <div className="actions"><button className="btn sm out" type="button" onClick={() => setModal(t)}>Modifier</button>{t.uid !== 'owner' && t.joined && <button className="btn sm out" type="button" onClick={() => setRenew(t)}>Couper l'accès</button>}</div>
-      </div>
-    ))}
     {modal && <FormSheet title={modal.uid ? 'Modifier' : 'Ajouter une personne'} initial={modal} fields={modal.uid === 'owner' ? fields : [...fields, role]} onClose={() => setModal(null)} onSubmit={(v) => save('staff', { ...v, uid: modal.uid || store.newUid('t') })}
       deleteLabel="Retirer de l'école" onDelete={modal.uid && modal.uid !== 'owner' && (async () => { await store.save('courses', s.data.courses.filter((c) => c.staff_uid === modal.uid).map((c) => ({ ...c, staff_uid: null }))); await store.remove('staff', modal.uid) })} />}
     {renew && <Confirm title={'Couper l\'accès de ' + renew.name + ' ?'} danger submit="Couper l'accès" text="Son téléphone ne verra plus l'école. Un nouveau code sera créé si vous voulez lui rendre l'accès." onClose={() => setRenew(null)} onSubmit={() => store.renewCodes('staff', renew.uid)} />}
@@ -242,21 +324,24 @@ function StaffView({ s, school, toast }) {
 function Settings({ school, toast }) {
   const [edit, setEdit] = useState(false)
   const places = usePlaces()
+  const starts = school.termStarts || []
   return <>
-    <div className="card">
-      {[['Nom', school.name], ['Province', school.province], ['Ville', school.city], ['Téléphone', school.phone], ['Chef d\'établissement', school.head], ['Année scolaire', school.year], ['Découpage', school.terms === 2 ? '2 semestres' : '3 trimestres']].map(([k, v]) => <div className="kv" key={k}><span>{k}</span><b>{v || '—'}</b></div>)}
+    <div className="cols">
+      <Panel title="Établissement" link="Modifier" onLink={() => setEdit(true)}>
+        {[['Nom', school.name], ['Province', school.province], ['Ville', school.city], ['Téléphone', school.phone], ['Chef d\'établissement', school.head], ['Année scolaire', school.year], ['Découpage', school.terms === 2 ? '2 semestres' : '3 trimestres'], ...starts.map((d, i) => ['Début du ' + termName(i + 2, school.terms), frDate(d)])].map(([k, v]) => <div className="kv" key={k}><span>{k}</span><b>{v || '—'}</b></div>)}
+      </Panel>
+      <Panel title="Abonnement"><div className="kv"><span>Accès jusqu'au</span><b>{new Date(school.endsAt).toLocaleDateString('fr-FR')}</b></div><div className="kv"><span>Formule</span><b>{school.status === 'essai' ? 'Essai gratuit' : 'Abonnement'}</b></div></Panel>
     </div>
-    <button className="btn wide dark" type="button" onClick={() => setEdit(true)}>Modifier</button>
-    <h2>Abonnement</h2><div className="card"><div className="kv"><span>Accès jusqu'au</span><b>{new Date(school.endsAt).toLocaleDateString('fr-FR')}</b></div><div className="kv"><span>Formule</span><b>{school.status === 'essai' ? 'Essai gratuit' : 'Abonnement'}</b></div></div>
-    {edit && <FormSheet title="Réglages de l'école" text="Ces informations apparaissent sur les bulletins et les cartes." initial={{ ...school, province_id: school.provinceId, city_id: school.cityId, terms: String(school.terms) }} onClose={() => setEdit(false)}
-      fields={[{ k: 'name', label: 'Nom', required: true, max: 80 }, ...placeFields(places, !!school.cityId), { k: 'phone', label: 'Téléphone', type: 'tel', max: 30 }, { k: 'head', label: 'Chef d\'établissement', max: 60 }, { k: 'year', label: 'Année scolaire', required: true, max: 9 }, { k: 'terms', label: 'Découpage de l\'année', options: [['3', '3 trimestres'], ['2', '2 semestres']] }]}
-      onSubmit={async (v) => { await store.saveSchool({ name: v.name, city: v.city, city_id: v.city_id || null, phone: v.phone, head: v.head, year: v.year, terms: Number(v.terms) }); toast('Réglages enregistrés.') }} />}
+    {edit && <FormSheet title="Informations de l'établissement" text="Ces informations apparaissent sur les bulletins et les cartes. Les dates servent à compter les absences de chaque période." initial={{ ...school, province_id: school.provinceId, city_id: school.cityId, terms: String(school.terms), t2: starts[0], t3: starts[1] }} onClose={() => setEdit(false)}
+      fields={[{ k: 'name', label: 'Nom', required: true, max: 80 }, ...placeFields(places, !!school.cityId), { k: 'phone', label: 'Téléphone', type: 'tel', max: 30 }, { k: 'head', label: 'Chef d\'établissement', max: 60 }, { k: 'year', label: 'Année scolaire', required: true, max: 9 }, { k: 'terms', label: 'Découpage de l\'année', options: [['3', '3 trimestres'], ['2', '2 semestres']] },
+        { k: 't2', label: 'Début de la 2e période', type: 'date', required: true }, { k: 't3', label: 'Début de la 3e période', type: 'date', required: true, show: (v) => v.terms === '3' }]}
+      onSubmit={async (v) => { await store.saveSchool({ name: v.name, city: v.city, city_id: v.city_id || null, phone: v.phone, head: v.head, year: v.year, terms: Number(v.terms), term_starts: v.terms === '3' ? [v.t2, v.t3] : [v.t2] }); toast('Paramètres enregistrés.') }} />}
   </>
 }
 
 // ------------------------------------------------------------------ appel et absences
 
-function Roll({ s }) {
+function Roll({ s, school }) {
   const classes = s.data.classes
   const [classUid, setClassUid] = useState(classes[0]?.uid || '')
   const [day, setDay] = useState(isoDay())
@@ -271,51 +356,57 @@ function Roll({ s }) {
     return save('absences', { uid, student_uid: x.uid, class_uid: classUid, day, slot, kind })
   }
   return <>
-    <label className="lbl" htmlFor="rc">Classe</label><select id="rc" className="field" value={classUid} onChange={(e) => setClassUid(e.target.value)}>{classes.map((c) => <option key={c.uid} value={c.uid}>{c.name}</option>)}</select>
-    <div className="row2">
-      <div><label className="lbl" htmlFor="rd">Jour</label><input id="rd" className="field" type="date" max={isoDay()} value={day} onChange={(e) => e.target.value && setDay(e.target.value)} /></div>
-      <div><label className="lbl" htmlFor="rs">Moment</label><select id="rs" className="field" value={slot} onChange={(e) => setSlot(e.target.value)}>{SLOTS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
+    <div className="bar">
+      <Pick label="Classe" value={classUid} onChange={setClassUid} options={classOptions(s)} />
+      <input className="field pick" type="date" aria-label="Jour" min={store.yearStart(school.year)} max={isoDay()} value={day} onChange={(e) => e.target.value >= store.yearStart(school.year) && e.target.value <= isoDay() && setDay(e.target.value)} />
+      <Pick label="Moment" value={slot} onChange={setSlot} options={SLOTS} />
     </div>
     <p className="hint"><b className="good">P</b> présent, <b className="red">A</b> absent, <b>R</b> en retard. Enregistré tout de suite, même sans internet.</p>
-    <div className="kpis"><div><b>{states.filter((x) => x !== 'absence').length}</b><small>présents</small></div><div><b>{states.filter((x) => x === 'absence').length}</b><small>absents</small></div><div><b>{states.filter((x) => x === 'retard').length}</b><small>en retard</small></div></div>
+    <div className="kpis three slim"><div><b>{states.filter((x) => x !== 'absence').length}</b><small>présents</small></div><div><b>{states.filter((x) => x === 'absence').length}</b><small>absents</small></div><div><b>{states.filter((x) => x === 'retard').length}</b><small>en retard</small></div></div>
     {list.length === 0 && <Empty>Aucun élève dans cette classe.</Empty>}
-    {list.map((x, i) => (
+    {list.length > 0 && <div className="list slim">{list.map((x, i) => (
       <div className="item" key={x.uid}><span className="grow"><b>{studentName(x)}</b></span>
-        <div className="roll" role="group" aria-label={studentName(x)}>{[['P', null, 'présent'], ['A', 'absence', 'absent'], ['R', 'retard', 'en retard']].map(([l, kind, name]) => <button key={l} type="button" className={l + (states[i] === kind ? ' on' : '')} aria-pressed={states[i] === kind} aria-label={name} onClick={() => set(x, kind)}>{l}</button>)}</div>
+        <div className="roll" role="group" aria-label={studentName(x)}>{[['P', null, 'présent'], ['A', 'absence', 'absent'], ['R', 'retard', 'en retard']].map(([l, kind, name]) => <button key={l} type="button" className={l + (states[i] === kind ? ' on' : '')} aria-pressed={states[i] === kind} aria-label={name} title={name} onClick={() => set(x, kind)}>{l}</button>)}</div>
       </div>
-    ))}
+    ))}</div>}
   </>
 }
 
-function AbsenceRow({ a, boss, hideName }) {
-  const [modal, setModal] = useState(false)
-  return (
-    <div className="card">
-      <div className="kv"><span><b style={{ textAlign: 'left', display: 'block' }}>{hideName ? dayLabel(a.day) : studentName(find('students', a.student_uid))}</b><small className="mut">{hideName ? '' : className(a.class_uid) + ' · '}{slotName(a.slot)} · {a.kind === 'retard' ? 'retard' : 'absence'}</small></span><span className={'pill ' + (a.justified ? 'ok' : 'no')}>{a.justified ? 'Justifié' : 'Non justifié'}</span></div>
-      {a.parent_reason && <p className="hint">Le parent écrit : « {a.parent_reason} »</p>}{a.reason && <p className="hint">Note de l'école : {a.reason}</p>}
-      {boss && <button className="btn sm out" type="button" onClick={() => (a.justified ? save('absences', { uid: a.uid, justified: false }) : setModal(true))}>{a.justified ? 'Annuler la justification' : 'Justifier'}</button>}
-      {modal && <FormSheet title="Justifier" initial={{ reason: a.reason || a.parent_reason }} fields={[{ k: 'reason', label: 'Motif', max: 200, placeholder: 'Ex : certificat médical' }]} submit="Justifier" onClose={() => setModal(false)} onSubmit={(v) => save('absences', { uid: a.uid, justified: true, reason: v.reason || null })} />}
-    </div>
-  )
-}
+const Kind = ({ a }) => <span className={'pill ' + (a.kind === 'retard' ? 'wait' : 'no')}>{a.kind === 'retard' ? 'Retard' : 'Absence'}</span>
 
-function Absences({ s, boss }) {
-  const [only, setOnly] = useState('all')
-  const list = s.data.absences.filter((a) => only === 'all' || (only === 'ask' ? a.parent_reason && !a.justified : !a.justified))
-  const days = [...new Set(list.map((a) => a.day))].slice(0, 30)
+function AbsenceTable({ rows, boss, hideName, tools }) {
+  const [modal, setModal] = useState(null)
+  const name = (a) => studentName(find('students', a.student_uid))
   return <>
-    <Seg label="Filtre" value={only} onChange={setOnly} options={[['all', 'Toutes'], ['open', 'Non justifiées'], ['ask', 'Motif reçu']]} />
-    {list.length === 0 && <Empty>Rien à afficher.</Empty>}
-    {days.map((d) => <section key={d}><h2>{dayLabel(d)}</h2>{list.filter((a) => a.day === d).map((a) => <AbsenceRow key={a.uid} a={a} boss={boss} />)}</section>)}
+    <Table label="Absences et retards" rows={rows} tools={tools} search={hideName ? null : (a) => name(a) + ' ' + className(a.class_uid)} placeholder="Nom de l'élève" unit={['signalement']} empty="Aucune absence ni retard."
+      cols={[...(hideName ? [] : [{ label: 'Élève', cell: (a) => <b>{name(a)}</b>, sort: name }, { label: 'Classe', cell: (a) => className(a.class_uid), sort: (a) => className(a.class_uid) }]),
+        { label: 'Date', cell: (a) => dayLabel(a.day), sort: (a) => a.day }, { label: 'Moment', cell: (a) => slotName(a.slot) }, { label: 'Type', cell: (a) => <Kind a={a} />, sort: (a) => a.kind },
+        { label: 'Motif', cell: (a) => (a.reason || a.parent_reason ? <span>{a.reason}{a.parent_reason && <small>Parent : « {a.parent_reason} »</small>}</span> : '—') },
+        { label: 'Statut', cell: (a) => <span className={'pill ' + (a.justified ? 'ok' : a.parent_reason ? 'wait' : 'no')}>{a.justified ? 'Justifié' : a.parent_reason ? 'À vérifier' : 'Non justifié'}</span>, sort: (a) => (a.justified ? 1 : 0) },
+        ...(boss ? [{ label: 'Actions', act: true, cell: (a) => <button className="btn sm out" type="button" onClick={() => (a.justified ? save('absences', { uid: a.uid, justified: false }) : setModal(a))}>{a.justified ? 'Annuler la justification' : 'Justifier'}</button> }] : [])]} />
+    {modal && <FormSheet title="Justifier" initial={{ reason: modal.reason || modal.parent_reason }} fields={[{ k: 'reason', label: 'Motif', max: 200, placeholder: 'Ex : certificat médical' }]} submit="Justifier" onClose={() => setModal(null)} onSubmit={(v) => save('absences', { uid: modal.uid, justified: true, reason: v.reason || null })} />}
   </>
+}
+
+function Absences({ s, boss, start = 'all' }) {
+  const [only, setOnly] = useState(start)
+  const [cls, setCls] = useState('')
+  const rows = s.data.absences.filter((a) => (!cls || a.class_uid === cls) && (only === 'all' || (!a.justified && (only === 'open' || a.parent_reason))))
+  return <AbsenceTable rows={rows} boss={boss} tools={<><Pick label="Classe" value={cls} onChange={setCls} options={classOptions(s, 'Toutes les classes')} />
+    <Pick label="Statut" value={only} onChange={setOnly} options={[['all', 'Tous les statuts'], ['open', 'Non justifiées'], ['ask', 'Motif à vérifier']]} /></>} />
 }
 
 // ------------------------------------------------------------------ notes
 
-function Courses({ s, go }) {
-  const groups = s.data.classes.map((c) => [c, s.data.courses.filter((x) => x.class_uid === c.uid)]).filter(([, l]) => l.length)
-  if (!groups.length) return <Empty>Aucune matière attribuée pour le moment.</Empty>
-  return groups.map(([c, list]) => <section key={c.uid}><h2>{c.name}</h2>{list.map((x) => <Item key={x.uid} icon={<Ico>📝</Ico>} title={subjectOf(x)} sub={plural(s.data.evaluations.filter((e) => e.course_uid === x.uid).length, 'évaluation') + ' · coef. ' + mark(x.coef)} onClick={() => go('course', { course: x.uid })} />)}</section>)
+function Courses({ s, go, boss }) {
+  const [cls, setCls] = useState('')
+  const count = (c) => s.data.evaluations.filter((e) => e.course_uid === c.uid).length
+  const teacher = (c) => find('staff', c.staff_uid)?.name
+  return <Table label="Matières à noter" rows={s.data.courses.filter((c) => !cls || c.class_uid === cls)} unit={['matière']} onOpen={(c) => go('course', { course: c.uid })}
+    search={(c) => [subjectOf(c), className(c.class_uid), teacher(c)].join(' ')} placeholder="Matière, classe ou enseignant" empty="Aucune matière attribuée pour le moment."
+    tools={<Pick label="Classe" value={cls} onChange={setCls} options={classOptions(s, 'Toutes les classes')} />}
+    cols={[{ label: 'Matière', cell: subjectOf, sort: subjectOf }, { label: 'Classe', cell: (c) => className(c.class_uid), sort: (c) => className(c.class_uid) }, ...(boss ? [{ label: 'Enseignant', cell: (c) => teacher(c) || 'Sans enseignant', sort: teacher }] : []),
+      { label: 'Coefficient', num: true, opt: true, cell: (c) => mark(c.coef), sort: (c) => c.coef }, { label: 'Évaluations', num: true, cell: count, sort: count }]} />
 }
 
 /** Dernière période où il y a des notes : celle qu'on veut presque toujours ouvrir. */
@@ -329,29 +420,32 @@ function CourseView({ s, go, course, school, toast }) {
   const evals = all.filter((e) => e.term === term)
   const grades = useMemo(() => new Map(s.data.grades.map((g) => [g.uid, g])), [s.data])
   const list = studentsOf(course.class_uid)
+  const stats = evalStats(s)
   const avgOf = (x) => average(evals.map((e) => ({ ...grades.get(store.gradeUid(e.uid, x.uid)), max: e.max, weight: e.weight })))
   const rows = list.map((x) => ({ x, avg: avgOf(x), remark: find('remarks', store.remarkUid(term, course.uid, x.uid)) }))
   return <>
     <Terms terms={school.terms} value={term} onChange={setTerm} />
-    <Seg label="Affichage" value={tab} onChange={setTab} options={[['evals', 'Évaluations'], ['avg', 'Moyennes et appréciations']]} />
+    <Seg label="Affichage" value={tab} onChange={setTab} options={[['evals', 'Évaluations'], ['avg', 'Carnet de notes']]} />
     {tab === 'evals' ? <>
-      <button className="btn wide dark" type="button" onClick={() => setModal({ held_on: isoDay(), max: '20', weight: '1' })}>+ Nouvelle évaluation</button>
-      {evals.length === 0 && <Empty>Aucune évaluation au {termName(term, school.terms)}.</Empty>}
-      {evals.map((e) => {
-        const g = list.map((x) => grades.get(store.gradeUid(e.uid, x.uid))).filter((x) => x && (x.absent || x.value !== null))
-        return <Item key={e.uid} icon={<Ico>📄</Ico>} title={e.title} sub={frDate(e.held_on) + ' · sur ' + mark(e.max) + ' · ' + g.length + '/' + list.length + ' saisies'} right={<span className="num">{mark(mean(g.map((x) => x.value)))}</span>} onClick={() => go('evaluation', { evaluation: e.uid })} />
-      })}
+      <Table label="Évaluations" rows={evals} onOpen={(e) => go('evaluation', { evaluation: e.uid })} unit={['évaluation']} empty={'Aucune évaluation au ' + termName(term, school.terms) + '.'}
+        action={<Add onClick={() => setModal({ held_on: isoDay(), max: '20', weight: '1' })}>Nouvelle évaluation</Add>}
+        cols={[{ label: 'Évaluation', cell: (e) => e.title, sort: (e) => e.title }, { label: 'Date', cell: (e) => frDate(e.held_on), sort: (e) => e.held_on }, { label: 'Notée sur', num: true, opt: true, cell: (e) => mark(e.max) }, { label: 'Poids', num: true, opt: true, cell: (e) => mark(e.weight) },
+          { label: 'Notes saisies', num: true, cell: (e) => stats(e).count + ' / ' + list.length }, { label: 'Moyenne sur 20', num: true, cell: (e) => <b><Bad v={stats(e).avg} /></b>, sort: (e) => stats(e).avg }]} />
     </> : <>
-      <div className="big"><div className="grow"><small>Moyenne de la classe</small><b>{avg20(mean(rows.map((r) => r.avg)))}</b></div><PdfButton toast={toast} className="btn sm" run={() => pdf.gradeSheet(school, course, term, evals, rows, grades)}>Relevé</PdfButton></div>
-      {rows.map(({ x, avg, remark }) => <Item key={x.uid} title={studentName(x)} sub={remark?.text || 'Ajouter une appréciation'} right={<span className={'num ' + (avg !== null && avg < 10 ? 'red' : '')}>{avg20(avg)}</span>} onClick={() => setModal({ remarkFor: x, text: remark?.text })} />)}
+      <div className="big"><div className="grow"><small>Moyenne de la classe</small><b>{avg20(mean(rows.map((r) => r.avg)))}</b></div><PdfButton toast={toast} className="btn sm" run={() => pdf.gradeSheet(school, course, term, evals, rows, grades)}>Relevé en PDF</PdfButton></div>
+      {rows.length === 0 ? <Empty>Aucun élève dans cette classe.</Empty> : <div className="tablewrap"><table className="book" aria-label="Carnet de notes">
+        <thead><tr><th>Élève</th>{evals.map((e) => <th key={e.uid} className="n"><button type="button" onClick={() => go('evaluation', { evaluation: e.uid })}>{e.title}<small>sur {mark(e.max)}</small></button></th>)}<th className="n">Moyenne</th><th>Appréciation</th></tr></thead>
+        <tbody>{rows.map(({ x, avg, remark }) => <tr key={x.uid}><td><b>{studentName(x)}</b></td>{evals.map((e) => { const g = grades.get(store.gradeUid(e.uid, x.uid)); return <td key={e.uid} className="n">{g?.absent ? 'Abs' : mark(g?.value ?? null)}</td> })}
+          <td className="n"><b><Bad v={avg} /></b></td><td><button type="button" className="rowlink" style={{ fontWeight: 400 }} onClick={() => setModal({ remarkFor: x, text: remark?.text })}>{remark?.text || '+ Appréciation'}</button></td></tr>)}</tbody>
+      </table></div>}
     </>}
-    {modal?.held_on && <EvalForm course={course} term={term} initial={modal} onClose={() => setModal(null)} onSaved={(uid) => go('evaluation', { evaluation: uid })} />}
+    {modal?.held_on && <EvalForm course={course} term={term} year={school.year} initial={modal} onClose={() => setModal(null)} onSaved={(uid) => go('evaluation', { evaluation: uid })} />}
     {modal?.remarkFor && <FormSheet title={studentName(modal.remarkFor)} initial={{ text: modal.text }} fields={[{ k: 'text', label: 'Appréciation du ' + termName(term, school.terms), type: 'area', max: 200, placeholder: 'Ex : Bon travail, continuez.' }]} onClose={() => setModal(null)}
       onSubmit={(v) => save('remarks', { uid: store.remarkUid(term, course.uid, modal.remarkFor.uid), student_uid: modal.remarkFor.uid, course_uid: course.uid, term, text: v.text || '' })} />}
   </>
 }
 
-function EvalForm({ course, term, initial, onClose, onSaved, onDelete, highest = 0 }) {
+function EvalForm({ course, term, year, initial, onClose, onSaved, onDelete, highest = 0 }) {
   return <FormSheet title={initial.uid ? 'Modifier l\'évaluation' : 'Nouvelle évaluation'} initial={initial} onClose={onClose} onDelete={onDelete}
     fields={[{ k: 'title', label: 'Titre', required: true, max: 60, placeholder: 'Ex : Devoir n° 1, Composition' }, { k: 'held_on', label: 'Date', type: 'date', required: true }, { k: 'max', label: 'Notée sur', inputMode: 'decimal', required: true }, { k: 'weight', label: 'Poids dans la moyenne (2 = compte double)', inputMode: 'decimal', required: true }]}
     onSubmit={async (v) => {
@@ -361,7 +455,7 @@ function EvalForm({ course, term, initial, onClose, onSaved, onDelete, highest =
       if (max < highest) throw new Error('Une note déjà saisie dépasse ' + mark(max) + '.')
       if (!(weight >= 0.5 && weight <= 10)) throw new Error('Le poids va de 0,5 à 10.')
       const uid = initial.uid || store.newUid('v')
-      await save('evaluations', { uid, course_uid: course.uid, term, title: v.title, held_on: v.held_on, max, weight })
+      await save('evaluations', { uid, course_uid: course.uid, year: initial.year || year, term, title: v.title, held_on: v.held_on, max, weight })
       onSaved?.(uid)
     }} />
 }
@@ -376,7 +470,7 @@ function GradeEntry({ s, evaluation }) {
   return <>
     <div className="big"><div className="grow"><small>Moyenne sur {mark(evaluation.max)} · {frDate(evaluation.held_on)}</small><b>{avg20(mean(values))}</b></div><button className="btn sm" type="button" onClick={() => setEdit(true)}>Modifier</button></div>
     <p className="hint">Chaque note s'enregistre dès que vous passez à la suivante. Une absence ne compte pas dans la moyenne.</p>
-    {list.map((x) => <GradeRow key={x.uid} name={studentName(x)} g={grades.get(x.uid)} max={evaluation.max} onSet={(v, a) => set(x, v, a)} />)}
+    {list.length === 0 ? <Empty>Aucun élève dans cette classe.</Empty> : <div className="list slim">{list.map((x) => <GradeRow key={x.uid} name={studentName(x)} g={grades.get(x.uid)} max={evaluation.max} onSet={(v, a) => set(x, v, a)} />)}</div>}
     {edit && <EvalForm course={course} term={evaluation.term} initial={{ ...evaluation, max: String(evaluation.max), weight: String(evaluation.weight) }} highest={Math.max(0, ...values)} onClose={() => setEdit(false)} onDelete={() => store.remove('evaluations', evaluation.uid)} />}
   </>
 }
@@ -415,7 +509,7 @@ function Reports({ s, school, toast }) {
   const [preview, setPreview] = useState(null)
   const [busy, setBusy] = useState(false)
   const [modal, setModal] = useState(null)
-  const published = s.data.reports.filter((r) => r.class_uid === classUid && r.term === term).map((r) => r.data).sort((a, b) => a.name.localeCompare(b.name, 'fr'))
+  const published = s.data.reports.filter((r) => r.class_uid === classUid && r.term === term && r.data.year === school.year).map((r) => r.data).sort((a, b) => a.name.localeCompare(b.name, 'fr'))
   const change = (fn) => (v) => { fn(v); setPreview(null) }
   async function run(action) {
     setBusy(true)
@@ -429,17 +523,22 @@ function Reports({ s, school, toast }) {
   const list = preview || published
   const ranked = [...list].sort((a, b) => (a.rank || 999) - (b.rank || 999))
   return <>
-    <label className="lbl" htmlFor="bc">Classe</label><select id="bc" className="field" style={{ marginBottom: 10 }} value={classUid} onChange={(e) => change(setClassUid)(e.target.value)}>{s.data.classes.map((c) => <option key={c.uid} value={c.uid}>{c.name}</option>)}</select>
-    <Terms terms={school.terms} value={term} onChange={change(setTerm)} />
-    <button className="btn wide dark" type="button" disabled={busy} onClick={() => run('preview')}>{busy ? 'Calcul…' : 'Calculer les bulletins'}</button>
-    {published.length > 0 && <p className="hint"><span className="pill ok">Publiés</span> Les familles voient {plural(published.length, 'bulletin')}. Si vous corrigez une note, recalculez puis publiez de nouveau.</p>}
+    <div className="bar">
+      <Pick label="Classe" value={classUid} onChange={change(setClassUid)} options={classOptions(s)} />
+      <Pick label="Période" value={String(term)} onChange={(v) => change(setTerm)(Number(v))} options={Array.from({ length: school.terms }, (_, i) => [String(i + 1), termName(i + 1, school.terms)])} />
+      <div className="baract"><button className="btn dark" type="button" disabled={busy} onClick={() => run('preview')}>{busy ? 'Calcul…' : 'Calculer les bulletins'}</button></div>
+    </div>
+    {published.length > 0 && <p className="hint"><span className="pill ok">Publiés</span> Les familles voient {plural(published.length, 'bulletin')}. Si vous corrigez une note ou une absence, recalculez puis publiez de nouveau.</p>}
     {list.length === 0 && <Empty>{preview ? 'Aucun élève dans cette classe.' : 'Calculez pour voir moyennes et rangs avant de publier.'}</Empty>}
     {list.length > 0 && <>
       <h2>{preview ? 'Aperçu, pas encore publié' : 'Bulletins publiés'}</h2>
       <div className="big"><div className="grow"><small>Moyenne de la classe</small><b>{avg20(list[0].classAvg)}</b></div><div><small>Min {avg20(list[0].min)}</small><small>Max {avg20(list[0].max)}</small></div></div>
-      <div className="tablewrap"><table><thead><tr><th>Rang</th><th>Élève</th><th className="n">Moyenne</th></tr></thead><tbody>
-        {ranked.map((r) => <tr key={r.uid}><td>{r.rank || '—'}</td><td><b>{r.name}</b><small>{r.remark || r.mention || 'Aucune note'}</small>{preview && <button type="button" className="btn sm out" style={{ marginTop: 6 }} onClick={() => setModal(r)}>Avis du conseil</button>}</td><td className={'n ' + (r.avg !== null && r.avg < 10 ? 'red' : '')}><b>{avg20(r.avg)}</b>{r.annual !== null && <small>An. {avg20(r.annual)}</small>}</td></tr>)}
-      </tbody></table></div>
+      <Table label="Résultats de la classe" rows={ranked} unit={['élève']} cols={[
+        { label: 'Élève', cell: (r) => <b>{r.name}</b>, sort: (r) => r.name }, { label: 'Rang', num: true, cell: (r) => r.rank || '—', sort: (r) => r.rank }, { label: 'Moyenne', num: true, cell: (r) => <b><Bad v={r.avg} /></b>, sort: (r) => r.avg },
+        ...(ranked.some((r) => r.annual !== null) ? [{ label: 'Moyenne annuelle', num: true, cell: (r) => avg20(r.annual), sort: (r) => r.annual }] : []),
+        { label: 'Absences', num: true, cell: (r) => <span>{r.absences.total}{r.absences.unjustified > 0 && <small className="red">{r.absences.unjustified} non just.</small>}</span>, sort: (r) => r.absences.total }, { label: 'Retards', num: true, cell: (r) => r.absences.late, sort: (r) => r.absences.late },
+        { label: 'Mention', cell: (r) => r.mention || 'Aucune note' }, { label: 'Avis du conseil', cell: (r) => r.remark || '—' },
+        ...(preview ? [{ label: 'Actions', act: true, cell: (r) => <button type="button" className="btn sm out" onClick={() => setModal(r)}>{r.remark ? 'Modifier l\'avis' : 'Donner un avis'}</button> }] : [])]} />
       {preview && <button className="btn wide" type="button" disabled={busy || !list.some((r) => r.avg !== null)} onClick={() => setModal('publish')}>Publier aux familles</button>}
       <PdfButton toast={toast} className="btn wide out" run={() => pdf.reports(list.filter((r) => r.avg !== null))}>Tous les bulletins</PdfButton>
       {!preview && <button className="linkbtn red" type="button" onClick={() => setModal('unpublish')}>Retirer ces bulletins aux familles</button>}
@@ -459,7 +558,7 @@ function Notices({ s, boss }) {
   const audiences = [...(boss ? [['all', 'Toute l\'école'], ['families', 'Toutes les familles'], ['staff', 'Le personnel']] : []), ...s.data.classes.map((c) => ['class:' + c.uid, 'Classe ' + c.name])]
   const label = (n) => (n.audience === 'class' ? className(n.class_uid) : { all: 'Toute l\'école', families: 'Familles', staff: 'Personnel' }[n.audience])
   return <>
-    <button className="btn wide dark" type="button" disabled={!audiences.length} onClick={() => setModal({ kind: boss ? 'info' : 'devoir', to: audiences[0][0] })}>+ {boss ? 'Nouveau message' : 'Nouveau devoir ou message'}</button>
+    <div className="bar"><div className="baract"><Add disabled={!audiences.length} onClick={() => setModal({ kind: boss ? 'info' : 'devoir', to: audiences[0][0] })}>{boss ? 'Nouveau message' : 'Nouveau devoir ou message'}</Add></div></div>
     {s.data.notices.length === 0 && <Empty>Aucun message.</Empty>}
     {s.data.notices.map((n) => <NoticeCard key={n.uid} n={n} to={label(n)} onEdit={(boss || n.author_uid === me) && (() => setModal({ ...n, to: n.audience === 'class' ? 'class:' + n.class_uid : n.audience }))} />)}
     {modal && <FormSheet title={modal.uid ? 'Modifier' : 'Nouveau message'} initial={modal} submit={modal.uid ? 'Enregistrer' : 'Envoyer'} onClose={() => setModal(null)}

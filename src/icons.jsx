@@ -1,0 +1,25 @@
+// Icônes au trait du menu et des boutons, dessinées ici pour rester disponibles hors ligne.
+const PATHS = {
+  home: 'M3 11l9-8 9 8M5 9.5V21h14V9.5M10 21v-6h4v6',
+  students: 'M12 4L2 9l10 5 10-5-10-5zM6 11.5V16c0 1.7 2.7 3 6 3s6-1.3 6-3v-4.5M22 9v6',
+  classes: 'M4 21V7l8-4 8 4v14M2 21h20M9 21v-5h6v5M8.5 10h.01M12 10h.01M15.5 10h.01',
+  subjects: 'M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5zM4 20.5A2.5 2.5 0 0 0 6.5 21H20v-3M8 7h8M8 11h5',
+  staff: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v1M16 3.5a4 4 0 0 1 0 7M18 14.5a6 6 0 0 1 4 5.5v1',
+  roll: 'M9 4h6v3H9zM9 5H5v16h14V5h-4M8.5 14l2.5 2.5 4.5-5',
+  absences: 'M4 5h16v16H4zM4 10h16M8 3v4M16 3v4M9.5 13.5l5 5M14.5 13.5l-5 5',
+  grades: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4M13 20h7',
+  reports: 'M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h7',
+  notices: 'M4 5h16v12H9l-5 4zM8 9h8M8 13h5',
+  fees: 'M3 6h18v12H3zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 9v.01M18 15v.01',
+  payments: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6',
+  settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM9 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z',
+  account: 'M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zM4 21a8 8 0 0 1 16 0',
+  card: 'M3 5h18v14H3zM8.5 12a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM5.5 16a3 3 0 0 1 6 0M14 9h4M14 13h4',
+  timetable: 'M4 5h16v16H4zM4 10h16M8 3v4M16 3v4M9.5 10v11M15 10v11M4 15.5h16',
+  year: 'M4 12a8 8 0 0 1 14-5.3L20 9M20 4v5h-5M20 12a8 8 0 0 1-14 5.3L4 15M4 20v-5h5',
+  help: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.7M12 17h.01',
+  search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4',
+  alert: 'M12 3l10 18H2zM12 10v5M12 18h.01',
+  check: 'M5 13l4 4L19 7',
+}
+export const Icon = ({ name }) => <svg className="i" viewBox="0 0 24 24" aria-hidden="true"><path d={PATHS[name]} /></svg>

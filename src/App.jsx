@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { App as NativeApp } from '@capacitor/app'
 import * as store from './store'
-import { FieldRow, FormSheet, Secret, SideNav, SyncDot, Top, handleBack, placeFields, usePlaces } from './ui.jsx'
+import { FieldRow, FormSheet, Secret, SideNav, SyncDot, Top, handleBack, placeFields, usePlaces, useSideNav } from './ui.jsx'
 import SchoolSpace from './School.jsx'
 import FamilySpace from './Family.jsx'
 
@@ -73,7 +73,7 @@ function Welcome() {
   if (mode === 'login') {
     return (
       <main className="lock">
-        <Logo /><h1>Cartable241</h1><p>Toute la vie scolaire dans votre téléphone.</p>
+        <Logo /><h1>Cartable241</h1><p>La gestion de votre école, avec ou sans internet.</p>
         <form onSubmit={submit}>
           {saved ? <div className="kv"><span>Compte <b>{saved}</b></span><button type="button" className="red" onClick={() => setSaved('')}>Autre numéro</button></div>
             : <><label className="lbl" htmlFor="phone">Numéro de téléphone</label><input id="phone" className="field" type="tel" autoComplete="tel" placeholder="Ex : 077 12 34 56" value={v.phone} onChange={set('phone')} /></>}
@@ -158,7 +158,7 @@ export function AccountView({ s, toast }) {
   const close = () => setModal(null)
   const owned = s.account.spaces.filter((x) => x.owner).map((x) => x.school.name)
   return (
-    <div className="pad">
+    <div className="pad narrow">
       <div className="card">
         <div className="kv"><span>Nom</span><b>{s.account.name}</b></div>
         <div className="kv"><span>Téléphone</span><b>{s.account.phone}</b></div>
@@ -222,7 +222,7 @@ export default function App() {
 /** Navigation d'un espace : une pile de pages, et le menu latéral pour les principales. */
 function Space({ s, toast }) {
   const [stack, setStack] = useState([{ view: 'home' }])
-  const [menu, setMenu] = useState(false)
+  const nav = useSideNav()
   const page = stack[stack.length - 1]
   useEffect(() => { window.scrollTo(0, 0) }, [stack])
   const back = () => setStack((x) => x.slice(0, -1))
@@ -230,11 +230,15 @@ function Space({ s, toast }) {
   return (
     <Body s={s} toast={toast} page={page}
       go={(view, params) => setStack((x) => [...x, { view, ...params }])}
-      header={({ title, sub, items, badge }) => <>
-        <Top title={title} sub={sub} badge={badge} onMenu={() => setMenu(true)} onBack={stack.length > 1 ? back : null}><SyncDot s={s} /></Top>
-        {menu && <SideNav s={s} items={[...items, { sep: 'Compte' }, { key: 'account', icon: '👤', label: 'Mon compte' }]} current={page.view} onHide={() => setMenu(false)}
+      header={({ title, sub, items, badge }) => {
+        const main = (x) => ['account', 'help'].includes(x.view) || items.some((it) => it.key === x.view)
+        const deep = nav.docked ? !main(page) : stack.length > 1 // sur ordinateur, le menu suffit pour les pages principales
+        return <>
+        <Top title={title} sub={sub} badge={badge} onMenu={nav.docked ? (nav.open ? null : nav.show) : (deep ? null : nav.show)} onBack={deep ? back : null}><SyncDot s={s} /></Top>
+        {nav.open && <SideNav s={s} docked={nav.docked} items={[...items, { sep: 'Compte' }, { key: 'account', icon: 'account', label: 'Mon compte' }, { key: 'help', icon: 'help', label: 'Aide' }]} current={[...stack].reverse().find(main).view} onHide={nav.hide}
           onPick={(k) => setStack(k === 'home' ? [{ view: 'home' }] : [{ view: 'home' }, { view: k }])} />}
-      </>}
+        </>
+      }}
       account={<AccountView s={s} toast={toast} />} />
   )
 }

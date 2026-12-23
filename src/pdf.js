@@ -2,6 +2,7 @@
 // Tout est fabriqué sur le téléphone. Sur Android le PDF est proposé au partage
 // (WhatsApp, Drive, impression…), dans un navigateur il est téléchargé.
 import * as store from './store'
+import { METHODS, money } from './money'
 import { avg20, frDate, mark, termName } from './ui.jsx'
 
 const DARK = [14, 42, 77]
@@ -97,10 +98,19 @@ function reportPage(doc, autoTable, r) {
   fit(doc, avg20(r.avg) + ' / 20', 18, y + 17, 54, 20, { bold: true, color: GOLD })
   fit(doc, 'Rang : ' + (r.rank || '-') + ' sur ' + r.ranked, 18, y + 25, 54, 10, { bold: true, color: [255, 255, 255] })
 
+  // Absences et retards à droite de la moyenne : la période, puis le cumul depuis la rentrée.
+  const a = r.absences
+  const line = (label, v) => [label, v.total, v.total - v.unjustified, v.unjustified, v.late]
+  autoTable(doc, {
+    startY: y, margin: { left: 82, right: 14 }, pageBreak: 'avoid', styles: { ...styles, fontSize: 8.5, cellPadding: 1.2, halign: 'right' }, headStyles: heads, columnStyles: { 0: { halign: 'left', fontStyle: 'bold' } },
+    head: [['Absences et retards', 'Absences', 'Justifiées', 'Non justif.', 'Retards']],
+    body: a.year ? [line(termName(r.term, r.terms), a), line('Depuis la rentrée', a.year)] : [line('Année', a)],
+    didParseCell: ({ section, column, cell }) => { if (section === 'head' && column.index === 0) cell.styles.halign = 'left' },
+  })
   const x = 82
-  const info = [['Mention', r.mention || '-'], ['Absences', r.absences.total + ' (' + r.absences.unjustified + ' non justifiées)'], ['Retards', String(r.absences.late)]]
+  const info = [['Mention', r.mention || '-']]
   if (r.annual !== null && r.annual !== undefined) info.push(['Moyenne annuelle', avg20(r.annual) + ' (rang ' + r.annualRank + ')'])
-  info.forEach(([k, v], i) => { fit(doc, k + ' :', x, y + 6 + i * 7, 38, 10, { color: MUTED }); fit(doc, v, x + 40, y + 6 + i * 7, W - 14 - x - 40, 10, { bold: true }) })
+  info.forEach(([k, v], i) => { fit(doc, k + ' :', x, y + 24 + i * 5.5, 38, 10, { color: MUTED }); fit(doc, v, x + 40, y + 24 + i * 5.5, W - 14 - x - 40, 10, { bold: true }) })
 
   y += 36
   doc.setDrawColor(...DARK)
@@ -118,8 +128,20 @@ function reportPage(doc, autoTable, r) {
 
 const dataUrl = (blob) => new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = reject; r.readAsDataURL(blob) })
 
-async function cardsPdf(people, name) {
-  const [{ doc }, { default: QRCode }] = await Promise.all([open(), import('qrcode')])
+/** Photo et QR code d'une carte, pour l'aperçu et pour le PDF. Hors ligne, une photo jamais vue manque. */
+export async function cardImages(p) {
+  const { default: QRCode } = await import('qrcode')
+  const [photo, qr] = await Promise.all([
+    store.photoBlob(p.photo_hash, p.path).then((b) => b && dataUrl(b)).catch(() => null),
+    // Le QR ne contient que ce qui est déjà écrit sur la carte.
+    QRCode.toDataURL(['CARTABLE241', p.school.name, p.school.year, p.matricule || '-', p.name].join('|'), { margin: 0, width: 300 }),
+  ])
+  return { photo, qr }
+}
+
+/** Le même dessin existe à l'écran : Cards.jsx, à changer en même temps. */
+export async function cards(people, name) {
+  const { doc } = await open()
   const w = 85.6 // format carte bancaire
   const h = 54
   for (let i = 0; i < people.length; i++) {
@@ -133,25 +155,23 @@ async function cardsPdf(people, name) {
     doc.setLineWidth(0.3)
     doc.roundedRect(x, y, w, h, 3, 3, 'FD')
     doc.setFillColor(...DARK)
-    doc.rect(x + 0.15, y + 3, w - 0.3, 11, 'F')
+    doc.roundedRect(x, y, w, 8, 3, 3, 'F')
+    doc.rect(x, y + 4, w, 10, 'F')
     fit(doc, p.school.name, x + 4, y + 8, w - 8, 10, { bold: true, color: GOLD })
     fit(doc, 'CARTE SCOLAIRE ' + p.school.year, x + 4, y + 12, w - 8, 7, { color: [255, 255, 255] })
-    const photo = await store.photoBlob(p.photo_hash, p.path).catch(() => null) // hors ligne : carte sans photo
-    if (photo) doc.addImage(await dataUrl(photo), 'JPEG', x + 4, y + 17, 23, 23)
+    const { photo, qr } = await cardImages(p)
+    if (photo) doc.addImage(photo, 'JPEG', x + 4, y + 17, 23, 23)
     else { doc.setFillColor(...SOFT); doc.rect(x + 4, y + 17, 23, 23, 'F'); fit(doc, 'Photo', x + 15.5, y + 29.5, 20, 8, { color: MUTED, align: 'center' }) }
     fit(doc, p.name, x + 30, y + 21, w - 34, 11, { bold: true })
     fit(doc, 'Classe : ' + (p.class || '-'), x + 30, y + 27, 32, 8.5)
     fit(doc, 'Matricule : ' + (p.matricule || '-'), x + 30, y + 32, 32, 8.5)
     fit(doc, 'Né(e) le ' + (frDate(p.birth_date) || '-'), x + 30, y + 37, 32, 8.5)
-    // Le QR ne contient que ce qui est déjà écrit sur la carte.
-    const qr = await QRCode.toDataURL(['CARTABLE241', p.school.name, p.school.year, p.matricule || '-', p.name].join('|'), { margin: 0, width: 300 })
     doc.addImage(qr, 'PNG', x + w - 23, y + 25, 19, 19)
     fit(doc, [p.school.city, p.school.phone].filter(Boolean).join(' - '), x + 4, y + 50, w - 30, 7, { color: MUTED })
   }
   await finish(doc, name)
 }
-export const cards = (school, students, cls) => cardsPdf(students.map((x) => ({ ...x, name: store.studentName(x), class: cls, school, path: store.studentPhotoPath(x.uid) })), 'Cartes ' + (students.length === 1 ? store.studentName(students[0]) : cls))
-export const familyCard = (c) => cardsPdf([{ ...c, path: '/family/' + c.id + '/photo' }], 'Carte ' + c.name)
+export const cardOf = (school, x, cls) => ({ ...x, name: store.studentName(x), class: cls, school, path: store.studentPhotoPath(x.uid) })
 
 // ------------------------------------------------------------------ codes des familles
 
@@ -182,6 +202,70 @@ export async function codes(school, students, cls) {
     fit(doc, 'Installez Cartable241, créez votre compte et entrez votre code. Gardez-le pour vous : il donne accès aux notes de l\'enfant.', 17, y + 39, 176, 8.5, { color: MUTED })
   })
   await finish(doc, 'Codes ' + cls)
+}
+
+// ------------------------------------------------------------------ paiements
+
+/** Deux exemplaires sur la même feuille : un pour la famille, un pour l'école. */
+export async function receipt({ school, payment: p, name, class: cls, matricule, left }) {
+  const { doc } = await open()
+  const today = new Date().toLocaleDateString('fr-FR')
+  ;['Exemplaire famille', 'Exemplaire école'].forEach((copy, i) => {
+    const y = i * 148
+    doc.setFillColor(...DARK)
+    doc.rect(0, y, 210, 24, 'F')
+    fit(doc, school.name, 14, y + 11, 120, 15, { bold: true, color: GOLD })
+    fit(doc, [school.city, school.phone].filter(Boolean).join(' - '), 14, y + 18, 120, 9.5, { color: [255, 255, 255] })
+    fit(doc, copy, 196, y + 11, 55, 10, { color: [255, 255, 255], align: 'right' })
+    fit(doc, 'REÇU DE PAIEMENT', 14, y + 36, 100, 15, { bold: true })
+    fit(doc, 'N° ' + p.number, 196, y + 36, 80, 12, { bold: true, align: 'right' })
+    const info = [['Élève', name], ['Classe', cls], ['Matricule', matricule], ['Année scolaire', p.year], ['Date du paiement', frDate(p.paid_on)], ['Moyen de paiement', METHODS[p.method] + (p.reference ? ' (' + p.reference + ')' : '')], ['Reçu par', p.author_name]]
+    info.forEach(([k, v], n) => { fit(doc, k, 14, y + 47 + n * 7.5, 45, 10, { color: MUTED }); fit(doc, v || '-', 60, y + 47 + n * 7.5, 136, 11, { bold: true }) })
+    doc.setFillColor(...SOFT)
+    doc.roundedRect(14, y + 101, 100, 24, 2, 2, 'F')
+    fit(doc, 'Montant reçu', 18, y + 108, 90, 9.5, { color: MUTED })
+    fit(doc, money(p.amount), 18, y + 119, 92, 20, { bold: true })
+    if (left !== null && left !== undefined) fit(doc, 'Reste à payer au ' + today + ' : ' + money(Math.max(0, left)), 14, y + 132, 110, 10, { bold: true })
+    doc.setDrawColor(...DARK)
+    doc.roundedRect(122, y + 101, 74, 33, 2, 2)
+    fit(doc, 'Signature et cachet', 126, y + 107, 66, 9, { color: MUTED })
+  })
+  doc.setDrawColor(...MUTED)
+  doc.setLineDashPattern([2, 2], 0)
+  doc.line(8, 143, 202, 143)
+  await finish(doc, 'Recu ' + p.number + ' ' + name)
+}
+
+/** Tableau avec une ligne de totaux (foot, même nombre de cases) : journal des paiements, impayés. */
+export async function table(school, title, head, body, foot) {
+  const { doc, autoTable } = await open('landscape')
+  banner(doc, school, 'Année scolaire ' + school.year)
+  fit(doc, title, 14, 36, 180, 14, { bold: true })
+  fit(doc, 'Le ' + new Date().toLocaleDateString('fr-FR'), 283, 36, 60, 10, { color: MUTED, align: 'right' })
+  const right = Object.fromEntries(head.map((h, i) => [i, { halign: /^(Montant|À payer|Payé|Reste|En retard)$/.test(h) ? 'right' : 'left' }]))
+  autoTable(doc, {
+    startY: 41, margin: 14, styles, headStyles: heads, columnStyles: right, showFoot: 'lastPage', footStyles: { fillColor: SOFT, textColor: DARK, fontStyle: 'bold' },
+    head: [head.map(clean)], body: body.map((r) => r.map((x) => clean(x) || '-')),
+    foot: [foot.map(clean)],
+    didParseCell: ({ section, column, cell }) => { if (section !== 'body') cell.styles.halign = right[column.index].halign },
+  })
+  await finish(doc, title)
+}
+
+// ------------------------------------------------------------------ emploi du temps
+
+export async function timetable(school, title, lessons) {
+  const { doc, autoTable } = await open('landscape')
+  banner(doc, school, 'Année scolaire ' + school.year)
+  fit(doc, title, 14, 36, 260, 14, { bold: true })
+  const days = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'].slice(0, lessons.some((l) => l.weekday === 6) ? 6 : 5)
+  const hours = [...new Set(lessons.map((l) => l.starts_at + ' - ' + l.ends_at))].sort()
+  autoTable(doc, {
+    startY: 41, margin: 14, styles: { ...styles, halign: 'center' }, headStyles: heads, columnStyles: { 0: { cellWidth: 27, fontStyle: 'bold' } },
+    head: [['Heure', ...days]],
+    body: hours.map((h) => [h, ...days.map((_, d) => lessons.filter((l) => l.weekday === d + 1 && l.starts_at + ' - ' + l.ends_at === h).map((l) => [l.title, l.sub, l.room].filter(Boolean).map(clean).join('\n')).join('\n'))]),
+  })
+  await finish(doc, title)
 }
 
 // ------------------------------------------------------------------ listes et relevés

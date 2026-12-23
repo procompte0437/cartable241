@@ -1,6 +1,7 @@
 // Petits composants partagés, repris d'Ardoise241 (fenêtres, code secret, menu latéral…).
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import * as store from './store'
+import { Icon } from './icons.jsx'
 
 const p2 = (n) => String(n).padStart(2, '0')
 export const isoDay = (d = new Date()) => d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate())
@@ -39,11 +40,16 @@ export function useBackClose(onClose) {
 
 // ------------------------------------------------------------------ fenêtres et formulaires
 
-export function Sheet({ title, onClose, children }) {
+export function Sheet({ title, large, onClose, children }) {
   useBackClose(onClose)
   // On ne ferme que si le toucher commence ET finit sur le fond : à l'ouverture du
   // clavier, la fenêtre bouge et le clic peut tomber à côté.
   const down = useRef(false)
+  useEffect(() => {
+    const esc = (e) => { if (e.key === 'Escape') { e.stopImmediatePropagation(); openSheets[openSheets.length - 1]?.current() } }
+    window.addEventListener('keydown', esc)
+    return () => window.removeEventListener('keydown', esc)
+  }, [])
   return (
     <div className="ov"
       onPointerDown={(e) => {
@@ -51,7 +57,7 @@ export function Sheet({ title, onClose, children }) {
         down.current = !typing && e.target === e.currentTarget
       }}
       onClick={(e) => { if (down.current && e.target === e.currentTarget) onClose(); down.current = false }}>
-      <div className="sheet" role="dialog" aria-modal="true" aria-label={title}><h3>{title}</h3>{children}</div>
+      <div className={large ? 'sheet large' : 'sheet'} role="dialog" aria-modal="true" aria-label={title}><h3>{title}</h3>{children}</div>
     </div>
   )
 }
@@ -92,7 +98,7 @@ export function placeFields(places, required = true) {
 export function FieldRow({ f, v, set }) {
   const calc = (x) => (typeof x === 'function' ? x(v) : x)
   return (
-    <div>
+    <div className={f.type === 'area' ? 'full' : undefined}>
       <label className="lbl" htmlFor={'f-' + f.k}>{f.label}</label>
       <Field f={{ ...f, options: calc(f.options), empty: calc(f.empty), disabled: calc(f.disabled) }} value={v[f.k]}
         onChange={(x) => set((o) => ({ ...o, [f.k]: x, ...(f.resets && { [f.resets]: '' }) }))} />
@@ -129,12 +135,12 @@ export function FormSheet({ title, text, fields, initial = {}, submit = 'Enregis
     run(() => onSubmit(clean))
   }
   return (
-    <Sheet title={title} onClose={onClose}>
+    <Sheet title={title} large={fields.length > 4} onClose={onClose}>
       <form onSubmit={go}>
         {text && <p>{text}</p>}
-        {fields.filter((f) => !f.show || f.show(v)).map((f) => (
+        <div className="fields">{fields.filter((f) => !f.show || f.show(v)).map((f) => (
           <FieldRow key={f.k} f={f} v={v} set={setV} />
-        ))}
+        ))}</div>
         <div className="err" role="alert">{err}</div>
         <div className="btns">
           <button className="btn out" type="button" onClick={onClose}>Annuler</button>
@@ -163,35 +169,64 @@ export function SyncDot({ s }) {
   return <button className={'sync ' + cls} type="button" onClick={() => store.sync()} title={y.error || label}><i />{label}</button>
 }
 
+const wide = window.matchMedia('(min-width: 900px)')
+const NAV_KEY = 'cartable241.menuMasque'
+
+/**
+ * Menu latéral. Grand écran : il reste affiché à côté de la page tant qu'on ne le masque pas,
+ * et ce choix est gardé. Téléphone : il couvre la page, donc il se ferme une fois le choix fait.
+ */
+export function useSideNav() {
+  const docked = useSyncExternalStore((fn) => { wide.addEventListener('change', fn); return () => wide.removeEventListener('change', fn) }, () => wide.matches)
+  const [hidden, setHidden] = useState(() => { try { return localStorage.getItem(NAV_KEY) === '1' } catch { return false } })
+  const [over, setOver] = useState(false)
+  function toggle(show) {
+    if (!docked) return setOver(show)
+    setHidden(!show)
+    try { localStorage.setItem(NAV_KEY, show ? '0' : '1') } catch { /* sans importance */ }
+  }
+  return { docked, open: docked ? !hidden : over, show: () => toggle(true), hide: () => toggle(false) }
+}
+
 export function Top({ title, sub, onBack, onMenu, badge, children }) {
   return (
     <header className="top">
-      {onBack ? <button className="back" type="button" onClick={onBack} aria-label="Retour">‹</button>
-        : <button className="menu" type="button" onClick={onMenu} aria-label="Ouvrir le menu"><span /><span /><span />{badge > 0 && <i>{badge}</i>}</button>}
+      {onBack && <button className="back" type="button" onClick={onBack} aria-label="Retour">‹</button>}
+      {onMenu && <button className="menu" type="button" onClick={onMenu} aria-label="Ouvrir le menu"><span /><span /><span />{badge > 0 && <i>{badge}</i>}</button>}
       <div className="grow"><h1>{title}</h1>{sub && <p>{sub}</p>}</div>
       {children}
     </header>
   )
 }
 
-export function SideNav({ s, items, current, onPick, onHide }) {
-  useBackClose(onHide)
+/** Sur téléphone, le bouton retour d'Android ferme le menu. */
+function BackCloses({ onHide }) { useBackClose(onHide); return null }
+
+export function SideNav({ s, items, current, docked, onPick, onHide }) {
+  const picked = docked ? () => {} : onHide
+  useEffect(() => {
+    if (!docked) return
+    document.body.classList.add('docked')
+    return () => document.body.classList.remove('docked')
+  }, [docked])
   const here = store.current()
   const label = (x) => (x.key === 'family' ? (x.role === 'student' ? 'Mon espace élève' : 'Mes enfants') : x.school.name)
   return (
-    <div className="sidenav-ov" onClick={(e) => { if (e.target === e.currentTarget) onHide() }}>
+    <div className={docked ? 'sidenav-dock' : 'sidenav-ov'} onClick={(e) => { if (!docked && e.target === e.currentTarget) onHide() }}>
+      {!docked && <BackCloses onHide={onHide} />}
       <nav className="sidenav" aria-label="Menu">
-        <div className="dh"><img src="/icon192.png" alt="" /><div><b>Cartable241</b><small>{s.account?.name}</small></div></div>
+        <div className="dh"><img src="/icon192.png" alt="" /><div><b>Cartable241</b><small>{s.account?.name}</small></div>
+          <button type="button" className="navhide" onClick={onHide} aria-label="Masquer le menu" title="Masquer le menu">«</button></div>
         <ul>
           {items.map((it) => (it.sep ? <li key={it.sep} className="dsep">{it.sep}</li> : (
-            <li key={it.key}><button type="button" className={current === it.key ? 'on' : ''} onClick={() => { onHide(); onPick(it.key) }}>
-              <span className="di">{it.icon}</span><span className="dl">{it.label}</span>{it.badge > 0 && <span className="dbadge">{it.badge}</span>}
+            <li key={it.key}><button type="button" className={current === it.key ? 'on' : ''} aria-current={current === it.key ? 'page' : undefined} onClick={() => { picked(); onPick(it.key) }}>
+              <span className="di"><Icon name={it.icon} /></span><span className="dl">{it.label}</span>{it.badge > 0 && <span className="dbadge">{it.badge}</span>}
             </button></li>
           )))}
           {s.account.spaces.length > 1 && <li className="dsep">Changer d'espace</li>}
           {s.account.spaces.length > 1 && s.account.spaces.map((x) => (
-            <li key={x.key}><button type="button" className={here?.key === x.key ? 'on' : ''} onClick={() => { onHide(); store.setSpace(x.key) }}>
-              <span className="di">{x.key === 'family' ? '👨‍👩‍👧' : '🏫'}</span><span className="dl">{label(x)}</span>
+            <li key={x.key}><button type="button" className={here?.key === x.key ? 'on' : ''} onClick={() => { picked(); store.setSpace(x.key) }}>
+              <span className="di"><Icon name={x.key === 'family' ? 'staff' : 'classes'} /></span><span className="dl">{label(x)}</span>
             </button></li>
           ))}
         </ul>

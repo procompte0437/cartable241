@@ -6,10 +6,11 @@
 // dès que le réseau est là. La famille reçoit une copie en lecture, gardée hors ligne.
 
 import * as db from './db'
+import { startAlerts, stopAlerts } from './alerts'
 
 const BASE = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '')
 // Dans l'ordre des dépendances (comme SyncService) : une évaluation part avant ses notes.
-const TABLES = ['classes', 'subjects', 'staff', 'courses', 'students', 'evaluations', 'grades', 'absences', 'remarks', 'notices', 'reports']
+const TABLES = ['classes', 'subjects', 'staff', 'courses', 'lessons', 'students', 'evaluations', 'grades', 'absences', 'remarks', 'notices', 'reports', 'fees', 'payments']
 const BATCH = 1000
 
 const emptyData = () => Object.fromEntries(TABLES.map((t) => [t, []]))
@@ -26,6 +27,7 @@ const state = {
   seenAt: 0, // dernière lecture des messages
   photos: {},
   notice: null,
+  alertsOff: false, // notifications coupées sur le téléphone d'un parent
   sync: { running: false, pending: 0, error: '', online: navigator.onLine },
 }
 
@@ -175,9 +177,11 @@ export async function relogin(code) {
 
 async function forgetAll() {
   stopBackgroundSync()
+  if (isNative()) await stopAlerts().catch(() => {})
+  alertsFor = null
   await db.clearAll()
   for (const url of Object.values(state.photos)) if (url) URL.revokeObjectURL(url)
-  Object.assign(state, { token: null, account: null, needsLogin: false, space: null, data: emptyData(), family: [], photos: {}, notice: null })
+  Object.assign(state, { token: null, account: null, needsLogin: false, space: null, data: emptyData(), family: [], photos: {}, notice: null, alertsOff: false })
   state.sync.pending = 0
   emit()
 }
@@ -230,6 +234,8 @@ const ORDER = {
   evaluations: (a, b) => (a.held_on < b.held_on ? 1 : a.held_on > b.held_on ? -1 : a.uid < b.uid ? 1 : -1),
   absences: (a, b) => (a.day + a.slot < b.day + b.slot ? 1 : -1),
   notices: (a, b) => b.sent_at - a.sent_at,
+  fees: (a, b) => (a.due_on || '').localeCompare(b.due_on || '') || a.name.localeCompare(b.name, 'fr'),
+  payments: (a, b) => b.paid_on.localeCompare(a.paid_on) || b.updatedAt - a.updatedAt,
 }
 export function studentName(s) { return s ? (s.last_name + ' ' + (s.first_name || '')).trim() : '—' }
 
@@ -242,12 +248,19 @@ async function reload() {
     for (const r of await db.rowsOf(id)) {
       if (!r.deleted) data[r.t]?.push(r)
     }
+    // Les écrans travaillent sur l'année en cours ; les évaluations et absences passées restent sur le téléphone.
+    const year = current().school.year
+    data.evaluations = data.evaluations.filter((e) => (e.year || year) === year)
+    data.absences = data.absences.filter((a) => a.day >= yearStart(year))
     for (const [t, fn] of Object.entries(ORDER)) data[t].sort(fn)
   }
   if (id !== schoolId()) return // l'espace a changé pendant la lecture
   state.data = data
   state.sync.pending = pending
 }
+
+/** Premier jour pris en compte pour une année scolaire (comme School::yearStart). */
+export const yearStart = (year) => year.slice(0, 4) + '-08-01'
 
 export const find = (table, uid) => state.data[table].find((r) => r.uid === uid) || null
 export const subjectOf = (course) => find('subjects', course?.subject_uid)?.name || 'Matière'
@@ -291,6 +304,14 @@ export async function reports(action, classUid, term) {
   const res = await post('/schools/' + schoolId() + '/reports', { class: classUid, term, action })
   if (action !== 'preview') await sync()
   return res
+}
+/** Passage d'année : tout doit être envoyé avant, le serveur applique les décisions d'un coup. */
+export async function nextYear(from, moves) {
+  await sync()
+  if (state.sync.error || !state.sync.online) throw new Error(state.sync.error || 'Il faut internet pour passer à l\'année suivante.')
+  if (state.sync.pending) throw new Error('Des données attendent encore d\'être envoyées. Réessayez.')
+  await accountCall('/schools/' + schoolId() + '/year', { from, moves, copy_fees: true })
+  await sync()
 }
 export async function renewCodes(type, uid) {
   await post('/schools/' + schoolId() + '/' + type + '/' + uid + '/codes')
@@ -375,27 +396,38 @@ export async function markRead() {
   emit()
 }
 
+let alertsFor = null // jeton pour lequel le relevé des absences est en place
+async function watchAbsences(children, fresh) {
+  if (!isNative()) return
+  if (!children.some((c) => c.relation === 'parent')) { if (alertsFor) { alertsFor = null; await stopAlerts() } return }
+  if (alertsFor === state.token && !fresh && !state.alertsOff) return
+  const token = state.token
+  const ok = await startAlerts(BASE, token)
+  if (state.token !== token) return
+  alertsFor = token
+  state.alertsOff = !ok
+}
+
 async function gotFamily({ children, account }) {
   const before = new Map(state.family.map((c) => [c.id, c]))
   const news = []
+  const told = [] // déjà annoncé par le relevé des absences : bandeau seulement
   for (const c of children) {
     const old = before.get(c.id)
     if (!old) continue // premier chargement : rien à annoncer
-    const count = (key, field) => { const had = new Set(old[key].map((x) => x[field])); return c[key].filter((x) => !had.has(x[field])).length }
+    const count = (key, field) => { const id = (x) => (x.year || '') + x[field]; const had = new Set(old[key].map(id)); return c[key].filter((x) => !had.has(id(x))).length }
     const g = count('evaluations', 'uid')
     if (g) news.push(c.first_name + ' : ' + (g > 1 ? g + ' nouvelles notes' : 'nouvelle note'))
-    if (count('absences', 'id')) news.push(c.first_name + ' : absence ou retard signalé')
+    if (count('absences', 'id')) (isNative() && c.relation === 'parent' ? told : news).push(c.first_name + ' : absence ou retard signalé')
     if (count('reports', 'term')) news.push(c.first_name + ' : bulletin disponible')
     if (count('notices', 'uid')) news.push('Nouveau message de l\'école')
   }
   state.family = await withReasons(children)
   await db.meta.set('family', state.family)
   await saveAccount(account)
-  if (news.length) {
-    const text = [...new Set(news)].join('\n')
-    state.notice = text
-    notify(text)
-  }
+  if (news.length || told.length) state.notice = [...new Set([...told, ...news])].join('\n')
+  if (news.length) notify([...new Set(news)].join('\n'))
+  watchAbsences(children, told.length > 0).then(emit).catch(() => {}) // sans attendre la réponse du parent
   emit()
 }
 export function clearNotice() { state.notice = null }

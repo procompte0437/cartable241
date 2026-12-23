@@ -1,0 +1,72 @@
+// Guide d'utilisation, écrit dans l'application pour rester lisible sans internet.
+import { useState } from 'react'
+import { Empty } from './ui.jsx'
+import { Icon } from './icons.jsx'
+
+// [titre, étapes, page à ouvrir, libellé du bouton]
+const START = ['Bien démarrer', [
+  ['Mettre l\'école en route', ['Dans « Paramètres », vérifiez le nom, la ville, le chef d\'établissement et les dates des trimestres.', 'Dans « Classes », créez vos classes : 6e A, 5e A…', 'Dans « Matières », ajoutez les matières de l\'école.', 'Dans « Personnel », ajoutez les enseignants.', 'Ouvrez chaque classe, onglet « Matières », pour choisir l\'enseignant et le coefficient.', 'Inscrivez les élèves.'], 'settings', 'Ouvrir les paramètres'],
+  ['Inscrire les élèves', ['Dans « Élèves », touchez « Nouvel élève » et choisissez sa classe.', 'Pour toute une classe : ouvrez la classe, touchez « Coller une liste » et collez les noms depuis Excel.', 'La photo s\'ajoute depuis la fiche de l\'élève. Il faut internet pour l\'envoyer.'], 'students', 'Ouvrir les élèves'],
+  ['Imprimer les cartes scolaires', ['Pour un élève : ouvrez sa fiche et touchez « Carte scolaire ».', 'Pour toute une classe : ouvrez la classe, onglet « Documents », puis « Cartes scolaires ».', 'Vérifiez l\'aperçu, puis imprimez ou téléchargez en PDF.'], 'classes', 'Ouvrir les classes'],
+  ['Donner l\'accès aux enseignants', ['Dans « Personnel », ajoutez la personne puis touchez « Partager le code ».', 'Elle installe Cartable241, choisit « Je suis enseignant » et entre ce code, qui commence par E.', 'Elle ne verra que ses classes et ses matières.', 'Si elle quitte l\'école, touchez « Couper l\'accès ».'], 'staff', 'Ouvrir le personnel'],
+  ['Donner l\'accès aux parents et aux élèves', ['Ouvrez la classe, onglet « Documents », puis « Codes des familles ».', 'Imprimez, découpez et remettez chaque coupon en main propre.', 'Le code parent commence par P, le code élève par S.', 'Un code perdu ou donné à la mauvaise personne se change depuis la fiche de l\'élève.'], 'classes', 'Ouvrir les classes'],
+]]
+const ROLL = ['Faire l\'appel', ['Ouvrez « Appel », choisissez la classe, le jour et le moment.', 'Tout le monde est présent au départ. Touchez A pour un absent, R pour un retard.', 'C\'est enregistré tout de suite. Touchez P pour corriger.', 'Dès que votre téléphone a internet, l\'absence part. Les parents qui ont l\'application Android reçoivent une notification, même sans l\'ouvrir, en général en 15 à 30 minutes.', 'Une erreur corrigée tout de suite n\'est pas annoncée. Si le parent était déjà prévenu, il reçoit une correction.'], 'roll', 'Faire l\'appel']
+const GRADES = ['Saisir des notes', ['Ouvrez « Notes », puis la matière et le trimestre.', 'Touchez « Nouvelle évaluation » : titre, date, note maximale et poids. Un poids de 2 compte double.', 'Entrez les notes l\'une après l\'autre. Touchez « Abs » pour un élève absent : cela ne compte pas comme un zéro.', 'Dans « Carnet de notes », ajoutez l\'appréciation de chaque élève. Elle sera sur le bulletin.'], 'courses', 'Ouvrir les notes']
+const OFFLINE = ['Travailler sans internet', [
+  ['Ce qui marche sans internet', ['L\'appel, les notes, les élèves, les frais, les paiements, les messages, l\'emploi du temps et les PDF.', 'Tout reste enregistré sur l\'appareil, puis part seul au retour d\'internet.', 'En haut à droite : « À jour » veut dire que tout est envoyé. « Hors ligne · 3 » veut dire que 3 modifications attendent.', 'Ne vous déconnectez pas tant que des modifications attendent : elles seraient perdues.']],
+  ['Ce qui demande internet', ['La première connexion sur un appareil.', 'Le calcul et la publication des bulletins.', 'Les réglages de l\'école, l\'envoi d\'une photo, le changement des codes et le passage d\'année.']],
+  ['Deux personnes modifient la même chose', ['La modification la plus récente est gardée.']],
+]]
+const ACCOUNT = ['Mon compte', [
+  ['Changer mon code d\'accès', ['Ouvrez « Mon compte », puis « Changer mon code d\'accès ».', 'Vos autres appareils seront déconnectés.'], 'account', 'Ouvrir mon compte'],
+  ['Utiliser plusieurs écoles ou plusieurs enfants', ['Dans « Mon compte », touchez « Ajouter un code de l\'école ».', 'Pour passer d\'une école à l\'autre, utilisez « Changer d\'espace » en bas du menu.'], 'account', 'Ouvrir mon compte'],
+]]
+
+const GUIDES = {
+  direction: [START,
+    ['Vie scolaire', [ROLL,
+      ['Justifier une absence', ['Ouvrez « Absences et retards ».', 'Si un parent a écrit un motif, le statut est « À vérifier ».', 'Touchez « Justifier » et confirmez le motif.'], 'absences', 'Ouvrir les absences'],
+      ['Faire l\'emploi du temps', ['Ouvrez « Emploi du temps » et choisissez une classe.', 'Touchez « Ajouter un cours » : matière, jour, heures et salle.', 'L\'application refuse un cours si la classe, l\'enseignant ou la salle est déjà pris.', 'Choisissez un enseignant dans la liste pour voir et imprimer sa semaine.'], 'timetable', 'Ouvrir l\'emploi du temps'],
+      ['Écrire aux familles ou au personnel', ['Ouvrez « Messages », puis « Nouveau message ».', 'Choisissez à qui il s\'adresse : toute l\'école, les familles, le personnel ou une classe.'], 'notices', 'Ouvrir les messages']]],
+    ['Notes et bulletins', [GRADES,
+      ['Faire les bulletins', ['Vérifiez que toutes les notes et appréciations sont saisies et que l\'appel est à jour.', 'Ouvrez « Bulletins », choisissez la classe et le trimestre, puis « Calculer les bulletins ».', 'Contrôlez les moyennes, les rangs et les absences, puis touchez « Donner un avis » pour l\'avis du conseil de classe.', 'Touchez « Publier aux familles », puis « Tous les bulletins » pour les imprimer.', 'Si vous corrigez ensuite une note ou une absence, recalculez et publiez de nouveau.'], 'reports', 'Ouvrir les bulletins'],
+      ['Absences sur le bulletin', ['Le bulletin montre les absences justifiées, non justifiées et les retards du trimestre, puis le total depuis la rentrée.', 'Une absence compte dans un trimestre selon les dates indiquées dans « Paramètres ».', 'Un signalement compte pour une absence, le matin comme l\'après-midi.'], 'settings', 'Vérifier les dates'],
+      ['Comment la moyenne est calculée', ['Chaque note est ramenée sur 20, puis multipliée par le poids de l\'évaluation.', 'La moyenne générale tient compte du coefficient de chaque matière.', 'Une absence à un devoir et une matière sans note ne comptent pas.']]]],
+    ['Finances', [
+      ['Fixer les frais', ['Ouvrez « Frais », puis « Ajouter des frais ».', 'Ajoutez une ligne pour l\'inscription et une par tranche, avec la date limite.', 'Choisissez une classe, ou laissez « Toutes les classes ».'], 'fees', 'Ouvrir les frais'],
+      ['Encaisser et donner un reçu', ['Ouvrez « Paiements », puis « Enregistrer un paiement ».', 'Touchez « Reçu » : la feuille contient un exemplaire pour la famille et un pour l\'école.', 'Une erreur ? Touchez « Annuler » et écrivez le motif. Un paiement n\'est jamais effacé.', 'Une bourse ou une réduction s\'enregistre avec le moyen « Remise ou bourse ».'], 'payments', 'Ouvrir les paiements'],
+      ['Relancer les impayés', ['Ouvrez « Impayés » : la liste montre les élèves en retard.', 'Touchez « Relancer » pour préparer un message à envoyer au parent.'], 'unpaid', 'Ouvrir les impayés']]],
+    ['Fin d\'année', [
+      ['Passer à l\'année suivante', ['Publiez d\'abord les bulletins du dernier trimestre.', 'Ouvrez « Passage d\'année ». Pour chaque classe, touchez « Proposer pour toute la classe », puis corrigez les cas particuliers.', 'Quand il ne reste aucun élève à décider, validez. C\'est définitif.', 'Les anciens bulletins restent sur la fiche des élèves et les restes à payer sont reportés.'], 'year', 'Ouvrir le passage d\'année']]],
+    OFFLINE, ACCOUNT],
+  teacher: [['Mon travail', [ROLL, GRADES,
+    ['Donner un devoir à la maison', ['Ouvrez « Devoirs et messages », puis « Nouveau devoir ou message ».', 'Choisissez « Devoir à faire », la classe et la date à laquelle il faut le rendre.'], 'notices', 'Donner un devoir'],
+    ['Voir mon emploi du temps', ['Il est rempli par la direction. Vous pouvez l\'imprimer.'], 'timetable', 'Ouvrir l\'emploi du temps'],
+    ['Et les bulletins ?', ['La direction les calcule à partir de vos notes et de vos appréciations. Saisissez tout avant la date qu\'elle vous donne.']]]], OFFLINE, ACCOUNT],
+  family: [['Suivre la scolarité', [
+    ['Lire les notes', ['Ouvrez « Notes » et choisissez le trimestre.', 'La moyenne affichée est provisoire. Seul le bulletin publié par l\'école compte.'], 'marks', 'Ouvrir les notes'],
+    ['Lire et télécharger un bulletin', ['Ouvrez « Bulletins ». Il apparaît dès que l\'école le publie.', 'Il contient les moyennes, le rang, les absences, les retards et l\'avis du conseil de classe.', 'Touchez « Télécharger le bulletin » pour le garder ou l\'imprimer.'], 'reports', 'Ouvrir les bulletins'],
+    ['Être prévenu des absences', ['Connectez-vous une fois dans l\'application Android et acceptez les notifications.', 'Ensuite, chaque absence ou retard s\'affiche sur votre téléphone, même application fermée, en général en 15 à 30 minutes.', 'Rien ne s\'affiche ? Dans les réglages du téléphone, autorisez les notifications de Cartable241 et retirez l\'application de l\'économie de batterie.'], 'absences', 'Ouvrir les absences'],
+    ['Expliquer une absence', ['Un parent peut ouvrir « Absences » et toucher « Expliquer ».', 'La direction lit le motif et décide de justifier l\'absence.'], 'absences', 'Ouvrir les absences'],
+    ['Voir l\'emploi du temps et les devoirs', ['« Emploi du temps » montre les cours de la semaine.', '« Devoirs et messages » montre le travail à rendre et les informations de l\'école.'], 'timetable', 'Ouvrir l\'emploi du temps'],
+    ['Voir les frais de scolarité', ['Le compte parent montre ce qui est payé, ce qui reste et les reçus. Le compte élève ne les montre pas.', 'Le paiement se fait auprès de l\'école, pas dans l\'application.']]]],
+  ['Sans internet', [['Ce qui marche sans internet', ['Tout ce qui a déjà été chargé reste lisible.', 'Un motif d\'absence écrit sans internet part au retour de la connexion.', 'Ouvrez l\'application avec internet de temps en temps pour recevoir les nouveautés.']]]], ACCOUNT],
+}
+
+const norm = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+
+export function Help({ role, go }) {
+  const [q, setQ] = useState('')
+  const words = norm(q).split(/\s+/).filter(Boolean)
+  const parts = GUIDES[role].map(([title, topics]) => [title, topics.filter(([name, steps]) => { const t = norm([title, name, ...steps].join(' ')); return words.every((w) => t.includes(w)) })]).filter(([, l]) => l.length)
+  return <div className="help">
+    <div className="bar"><div className="search"><Icon name="search" /><input className="field" type="search" aria-label="Chercher dans l'aide" placeholder="Que voulez-vous faire ?" value={q} onChange={(e) => setQ(e.target.value)} /></div></div>
+    {parts.length === 0 && <Empty>Rien trouvé pour « {q} ». Essayez un autre mot : note, absence, bulletin…</Empty>}
+    {parts.map(([title, topics]) => <section key={title}><h2>{title}</h2><div className="list">{topics.map(([name, steps, view, label]) => (
+      <details key={name + (words.length ? '?' : '')} open={words.length > 0 && topics.length + parts.length < 5}><summary>{name}</summary>
+        <ol>{steps.map((x) => <li key={x}>{x}</li>)}</ol>
+        {view && <button type="button" className="btn sm out" onClick={() => go(view)}>{label}</button>}
+      </details>))}</div></section>)}
+  </div>
+}
