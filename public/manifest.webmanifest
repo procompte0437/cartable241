@@ -1,0 +1,17 @@
+{
+  "name": "Cartable241",
+  "short_name": "Cartable241",
+  "description": "Toute la vie scolaire de votre enfant dans votre téléphone.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0E2A4D",
+  "theme_color": "#0E2A4D",
+  "lang": "fr",
+  "icons": [
+    { "src": "/icon192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icon512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

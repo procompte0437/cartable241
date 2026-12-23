@@ -1,0 +1,496 @@
+// Données de Cartable241 : lecture/écriture locale + synchronisation en arrière-plan.
+//
+// Un compte peut avoir plusieurs « espaces » : une ou plusieurs écoles (direction,
+// enseignant) et la famille (parent, élève). Le personnel travaille hors ligne :
+// chaque modification est enregistrée tout de suite avec dirty = true, puis envoyée
+// dès que le réseau est là. La famille reçoit une copie en lecture, gardée hors ligne.
+
+import * as db from './db'
+
+const BASE = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '')
+// Dans l'ordre des dépendances (comme SyncService) : une évaluation part avant ses notes.
+const TABLES = ['classes', 'subjects', 'staff', 'courses', 'students', 'evaluations', 'grades', 'absences', 'remarks', 'notices', 'reports']
+const BATCH = 1000
+
+const emptyData = () => Object.fromEntries(TABLES.map((t) => [t, []]))
+
+const state = {
+  ready: false,
+  token: null,
+  account: null,
+  needsLogin: false,
+  clockOffset: 0,
+  space: null, // 's12' (école 12) ou 'family'
+  data: emptyData(),
+  family: [],
+  seenAt: 0, // dernière lecture des messages
+  photos: {},
+  notice: null,
+  sync: { running: false, pending: 0, error: '', online: navigator.onLine },
+}
+
+const listeners = new Set()
+let version = 0
+export function subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn) }
+export function snapshot() { return version }
+export function getState() { return state }
+function emit() {
+  version++
+  for (const fn of listeners) fn()
+}
+
+// ---------------------------------------------------------------- réseau
+
+export class ApiError extends Error {
+  constructor(message, status, data) {
+    super(message)
+    this.status = status
+    this.data = data
+  }
+}
+
+async function http(path, { method = 'GET', json, body, raw } = {}) {
+  const headers = { Accept: 'application/json' }
+  if (state.token) headers.Authorization = 'Bearer ' + state.token
+  if (json !== undefined) {
+    headers['Content-Type'] = 'application/json'
+    body = JSON.stringify(json)
+  }
+  let res
+  try {
+    res = await fetch(BASE + '/api/app' + path, { method, headers, body })
+  } catch {
+    throw new ApiError('Pas de connexion internet.', 0)
+  }
+  if (raw && res.ok) return res
+  const data = await res.json().catch(() => null)
+  if (!res.ok) {
+    if (res.status === 401 && state.token) { state.needsLogin = true; emit() }
+    if (data?.account) await saveAccount(data.account) // droits retirés, école expirée…
+    const msg = (data?.errors && Object.values(data.errors)[0]?.[0]) || (res.status === 429 ? 'Trop d\'essais. Attendez une minute.' : data?.message)
+    throw new ApiError(msg || 'Une erreur est survenue.', res.status, data)
+  }
+  if (!data) throw new ApiError('Le serveur ne répond pas correctement.', res.status)
+  return data
+}
+const post = (path, json = {}) => http(path, { method: 'POST', json })
+
+function deviceName() {
+  const ua = navigator.userAgent
+  const os = /Android/i.test(ua) ? 'Android' : /iPhone|iPad/i.test(ua) ? 'iPhone' : /Windows/i.test(ua) ? 'Windows' : /Mac/i.test(ua) ? 'Mac' : 'Appareil'
+  return os + ' · ' + (isNative() ? 'application' : 'navigateur')
+}
+export const isNative = () => !!window.Capacitor?.isNativePlatform?.()
+
+// ---------------------------------------------------------------- démarrage, compte
+
+let booted = false
+export async function boot() {
+  if (booted) return
+  booted = true
+  db.persist()
+  const [token, account, clock, space, family, seen] = await Promise.all(['token', 'account', 'clockOffset', 'space', 'family', 'seenAt'].map(db.meta.get))
+  Object.assign(state, { token: token || null, account: account || null, clockOffset: clock || 0, family: family || [], seenAt: seen || 0 })
+  pickSpace(space)
+  if (state.token) await reload()
+  state.ready = true
+  emit()
+  if (state.token) startBackgroundSync()
+}
+
+/** Garde l'espace demandé s'il existe encore, sinon le premier disponible. */
+function pickSpace(key) {
+  const spaces = state.account?.spaces || []
+  state.space = (spaces.find((x) => x.key === key) || spaces[0])?.key || null
+}
+
+export const current = () => state.account?.spaces?.find((x) => x.key === state.space) || null
+export const schoolId = () => current()?.school?.id || null
+export const isDirection = () => current()?.role === 'direction'
+
+export async function setSpace(key) {
+  pickSpace(key)
+  await db.meta.set('space', state.space)
+  await reload()
+  emit()
+  sync()
+}
+
+async function saveAccount(account) {
+  const before = state.account?.spaces || []
+  state.account = account
+  state.clockOffset = account.serverTime ? account.serverTime - Date.now() : state.clockOffset
+  // École quittée : ses données ne restent pas sur ce téléphone.
+  for (const old of before) {
+    if (old.school && !account.spaces.some((x) => x.key === old.key)) {
+      await db.dropSchool(old.school.id)
+      await db.meta.set('cursor' + old.school.id, null)
+    }
+  }
+  await db.meta.set('account', account)
+  await db.meta.set('clockOffset', state.clockOffset)
+  if (!current()) { pickSpace(null); await reload() }
+}
+
+const PHONE_KEY = 'cartable241_phone'
+export function knownPhone() { try { return localStorage.getItem(PHONE_KEY) || '' } catch { return '' } }
+function rememberPhone(phone) { try { if (phone) localStorage.setItem(PHONE_KEY, phone); else localStorage.removeItem(PHONE_KEY) } catch { /* sans importance */ } }
+
+async function startSession(data) {
+  await db.clearAll()
+  Object.assign(state, { token: data.token, account: null, needsLogin: false, space: null, data: emptyData(), family: [], seenAt: 0 })
+  rememberPhone(data.account.phone)
+  await db.meta.set('token', data.token)
+  await saveAccount(data.account)
+  emit()
+  startBackgroundSync()
+}
+
+export const checkInvite = (invite) => post('/invite', { invite })
+export async function register({ phone, name, code, confirm, invite, school }) {
+  await startSession(await post('/register', { phone, name, code, code_confirmation: confirm, invite, school, device: deviceName() }))
+}
+export async function login(phone, code) {
+  await startSession(await post('/login', { phone, code, device: deviceName() }))
+}
+/** Jeton révoqué : on se reconnecte sans effacer ce qui attend d'être envoyé. */
+export async function relogin(code) {
+  const data = await post('/login', { phone: state.account?.phone, code, device: deviceName() })
+  state.token = data.token
+  state.needsLogin = false
+  await db.meta.set('token', data.token)
+  await saveAccount(data.account)
+  emit()
+  sync()
+}
+
+async function forgetAll() {
+  stopBackgroundSync()
+  await db.clearAll()
+  for (const url of Object.values(state.photos)) if (url) URL.revokeObjectURL(url)
+  Object.assign(state, { token: null, account: null, needsLogin: false, space: null, data: emptyData(), family: [], photos: {}, notice: null })
+  state.sync.pending = 0
+  emit()
+}
+export async function logout() {
+  try { await post('/logout') } catch { /* hors ligne : on oublie quand même le jeton */ }
+  await forgetAll()
+}
+export async function deleteAccount(code, withSchools) {
+  await post('/account/delete', { code, with_schools: withSchools })
+  rememberPhone('')
+  await forgetAll()
+}
+
+async function accountCall(path, json) {
+  const data = await post(path, json)
+  await saveAccount(data.account)
+  if (data.space) await setSpace(data.space)
+  emit()
+}
+export const join = (invite) => accountCall('/join', { invite })
+export const createSchool = (school) => accountCall('/schools', school)
+export const saveProfile = (name) => accountCall('/profile', { name })
+export const changeCode = (current_, code, confirm) => accountCall('/code', { current: current_, code, code_confirmation: confirm })
+export const saveSchool = (values) => accountCall('/schools/' + schoolId(), values)
+export async function refreshAccount() {
+  await saveAccount((await http('/me')).account)
+  emit()
+}
+
+export function now() { return Date.now() + (state.clockOffset || 0) }
+
+/** Accès à l'espace ouvert. La famille n'a pas d'abonnement. */
+export function access() {
+  if (state.account?.blocked) return { ok: false, reason: 'account' }
+  const school = current()?.school
+  if (!school) return { ok: true }
+  if (school.blocked) return { ok: false, reason: 'blocked' }
+  if (now() >= school.endsAt) return { ok: false, reason: 'expired' }
+  return { ok: true, daysLeft: Math.ceil((school.endsAt - now()) / 86400000) }
+}
+
+// ---------------------------------------------------------------- données de l'école
+
+const byName = (a, b) => studentName(a).localeCompare(studentName(b), 'fr')
+const ORDER = {
+  classes: (a, b) => a.position - b.position || a.name.localeCompare(b.name, 'fr', { numeric: true }),
+  subjects: (a, b) => a.position - b.position || a.name.localeCompare(b.name, 'fr'),
+  staff: (a, b) => a.name.localeCompare(b.name, 'fr'),
+  students: byName,
+  evaluations: (a, b) => (a.held_on < b.held_on ? 1 : a.held_on > b.held_on ? -1 : a.uid < b.uid ? 1 : -1),
+  absences: (a, b) => (a.day + a.slot < b.day + b.slot ? 1 : -1),
+  notices: (a, b) => b.sent_at - a.sent_at,
+}
+export function studentName(s) { return s ? (s.last_name + ' ' + (s.first_name || '')).trim() : '—' }
+
+async function reload() {
+  const id = schoolId()
+  const data = emptyData()
+  // Tout ce qui attend, dans toutes les écoles du compte : c'est ce qu'une déconnexion perdrait.
+  const pending = (await db.allRows()).filter((r) => r.dirty).length + Object.keys((await db.meta.get('reasons')) || {}).length
+  if (id) {
+    for (const r of await db.rowsOf(id)) {
+      if (!r.deleted) data[r.t]?.push(r)
+    }
+    for (const [t, fn] of Object.entries(ORDER)) data[t].sort(fn)
+  }
+  if (id !== schoolId()) return // l'espace a changé pendant la lecture
+  state.data = data
+  state.sync.pending = pending
+}
+
+export const find = (table, uid) => state.data[table].find((r) => r.uid === uid) || null
+export const subjectOf = (course) => find('subjects', course?.subject_uid)?.name || 'Matière'
+export const className = (uid) => find('classes', uid)?.name || 'Sans classe'
+export const studentsOf = (classUid) => state.data.students.filter((x) => x.class_uid === classUid)
+
+export function newUid(prefix) {
+  const r = crypto.getRandomValues(new Uint32Array(2))
+  return prefix + Date.now().toString(36) + r[0].toString(36) + r[1].toString(36)
+}
+
+/** Enregistre une ou plusieurs lignes sur le téléphone, puis programme l'envoi. */
+export async function save(table, rows) {
+  const id = schoolId()
+  const known = new Map(state.data[table].map((r) => [r.uid, r]))
+  await db.putRows([].concat(rows).map((row) => {
+    const old = known.get(row.uid)
+    // Toujours après la version connue, même si l'horloge du téléphone retarde.
+    const updatedAt = Math.max(now(), (old?.updatedAt || 0) + 1)
+    return { ...old, deleted: false, ...row, k: db.rowKey(id, table, row.uid), s: id, t: table, updatedAt, dirty: true }
+  }))
+  await reload()
+  emit()
+  clearTimeout(timer)
+  timer = setTimeout(sync, 1200)
+}
+export const remove = (table, uid) => save(table, { ...find(table, uid), uid, deleted: true })
+
+// Identifiants calculés : deux téléphones qui notent le même élève écrivent la même ligne.
+export const gradeUid = (evalUid, studentUid) => evalUid + '.' + studentUid
+export const absenceUid = (day, slot, studentUid) => day + '.' + slot + '.' + studentUid
+export const remarkUid = (term, courseUid, studentUid) => term + '.' + (courseUid || '_') + '.' + studentUid
+
+// ---------------------------------------------------------------- appels en ligne de la direction
+
+/** Les bulletins sont calculés par le serveur : on lui envoie d'abord tout ce qui attend. */
+export async function reports(action, classUid, term) {
+  await sync()
+  if (state.sync.error || !state.sync.online) throw new Error(state.sync.error || 'Il faut internet pour calculer les bulletins.')
+  if (state.sync.pending) throw new Error('Des données attendent encore d\'être envoyées. Réessayez.')
+  const res = await post('/schools/' + schoolId() + '/reports', { class: classUid, term, action })
+  if (action !== 'preview') await sync()
+  return res
+}
+export async function renewCodes(type, uid) {
+  await post('/schools/' + schoolId() + '/' + type + '/' + uid + '/codes')
+  await sync()
+}
+
+async function shrink(file) {
+  const bitmap = await createImageBitmap(file).catch(() => null)
+  if (!bitmap) throw new Error('Image illisible.')
+  const side = Math.min(bitmap.width, bitmap.height)
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 240
+  canvas.getContext('2d').drawImage(bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side, 0, 0, 240, 240)
+  return new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.85))
+}
+export async function uploadPhoto(studentUid, file) {
+  const body = new FormData()
+  body.append('photo', await shrink(file), 'photo.jpg')
+  await sync() // l'élève doit exister sur le serveur
+  await http('/schools/' + schoolId() + '/students/' + studentUid + '/photo', { method: 'POST', body })
+  await sync()
+}
+
+const loading = new Set()
+/** Adresse locale d'une photo (gardée sur le téléphone), ou null le temps de la charger. */
+export function photo(hash, path) {
+  if (!hash) return null
+  if (hash in state.photos) return state.photos[hash]
+  if (!loading.has(hash)) {
+    loading.add(hash)
+    photoBlob(hash, path).then((blob) => { state.photos[hash] = blob ? URL.createObjectURL(blob) : null; emit() })
+      .catch(() => {}).finally(() => loading.delete(hash))
+  }
+  return null
+}
+export async function photoBlob(hash, path) {
+  if (!hash) return null
+  let blob = await db.get('photos', hash)
+  if (!blob) {
+    blob = await (await http(path, { raw: true })).blob()
+    await db.put('photos', blob, hash)
+  }
+  return blob
+}
+export const studentPhotoPath = (uid) => '/schools/' + schoolId() + '/students/' + uid + '/photo'
+
+// ---------------------------------------------------------------- famille
+
+export async function explainAbsence(childId, absenceId, reason) {
+  const queue = (await db.meta.get('reasons')) || {}
+  await db.meta.set('reasons', { ...queue, [absenceId]: { child: childId, reason } })
+  state.family = await withReasons(state.family)
+  await db.meta.set('family', state.family)
+  await reload()
+  emit()
+  sync()
+}
+/** Motifs écrits sans connexion : montrés tout de suite, envoyés dès que possible. */
+async function withReasons(children) {
+  const queue = (await db.meta.get('reasons')) || {}
+  return children.map((c) => ({ ...c, absences: c.absences.map((a) => (queue[a.id] ? { ...a, parent_reason: queue[a.id].reason } : a)) }))
+}
+async function sendReasons(token) {
+  for (const [id, { child, reason }] of Object.entries((await db.meta.get('reasons')) || {})) {
+    try {
+      await post('/family/' + child + '/absences/' + id, { reason })
+    } catch (e) {
+      if (![403, 404, 422].includes(e.status)) throw e // réseau ou serveur : on garde et on réessaiera
+      state.notice = 'Un motif d\'absence n\'a pas pu être envoyé : ' + e.message
+    }
+    if (state.token !== token) return
+    const queue = (await db.meta.get('reasons')) || {}
+    if (queue[id]?.reason === reason) { delete queue[id]; await db.meta.set('reasons', queue) } // sauf s'il a été modifié entre-temps
+  }
+}
+export async function unlinkChild(childId) {
+  await gotFamily(await http('/family/' + childId, { method: 'DELETE' }))
+}
+export async function markRead() {
+  state.seenAt = now()
+  await db.meta.set('seenAt', state.seenAt)
+  emit()
+}
+
+async function gotFamily({ children, account }) {
+  const before = new Map(state.family.map((c) => [c.id, c]))
+  const news = []
+  for (const c of children) {
+    const old = before.get(c.id)
+    if (!old) continue // premier chargement : rien à annoncer
+    const count = (key, field) => { const had = new Set(old[key].map((x) => x[field])); return c[key].filter((x) => !had.has(x[field])).length }
+    const g = count('evaluations', 'uid')
+    if (g) news.push(c.first_name + ' : ' + (g > 1 ? g + ' nouvelles notes' : 'nouvelle note'))
+    if (count('absences', 'id')) news.push(c.first_name + ' : absence ou retard signalé')
+    if (count('reports', 'term')) news.push(c.first_name + ' : bulletin disponible')
+    if (count('notices', 'uid')) news.push('Nouveau message de l\'école')
+  }
+  state.family = await withReasons(children)
+  await db.meta.set('family', state.family)
+  await saveAccount(account)
+  if (news.length) {
+    const text = [...new Set(news)].join('\n')
+    state.notice = text
+    notify(text)
+  }
+  emit()
+}
+export function clearNotice() { state.notice = null }
+
+async function notify(body) {
+  if (!isNative() || document.visibilityState === 'visible') return
+  try {
+    const { LocalNotifications } = await import('@capacitor/local-notifications')
+    const ok = await LocalNotifications.requestPermissions()
+    if (ok.display === 'granted') await LocalNotifications.schedule({ notifications: [{ id: Date.now() % 2147483647, title: 'Cartable241', body }] })
+  } catch { /* sans importance */ }
+}
+
+// ---------------------------------------------------------------- synchronisation
+
+let timer = null
+let interval = null
+let running = null
+let again = false
+
+function onNetwork() {
+  state.sync.online = navigator.onLine
+  emit()
+  if (navigator.onLine) sync()
+}
+function onVisible() { if (document.visibilityState === 'visible') sync() }
+function startBackgroundSync() {
+  stopBackgroundSync()
+  window.addEventListener('online', onNetwork)
+  window.addEventListener('offline', onNetwork)
+  document.addEventListener('visibilitychange', onVisible)
+  interval = setInterval(sync, 60000)
+  sync()
+}
+function stopBackgroundSync() {
+  window.removeEventListener('online', onNetwork)
+  window.removeEventListener('offline', onNetwork)
+  document.removeEventListener('visibilitychange', onVisible)
+  clearInterval(interval)
+  clearTimeout(timer)
+}
+
+/** Une seule synchro à la fois ; un appel pendant qu'elle tourne attend un tour de plus. */
+export function sync() {
+  if (!state.token || state.needsLogin) return Promise.resolve()
+  if (running) { again = true; return running }
+  running = (async () => {
+    do { again = false; await syncOnce() } while (again && state.token && !state.sync.error)
+  })().finally(() => { running = null })
+  return running
+}
+
+async function syncOnce() {
+  const token = state.token
+  state.sync.running = true
+  emit()
+  let error = ''
+  let offline = false
+  const attempt = async (fn) => {
+    try { await fn() } catch (e) {
+      if (e.status === 0) offline = true
+      error ||= e.message
+    }
+  }
+  // Toutes les écoles qui ont quelque chose à envoyer, plus celle qui est ouverte.
+  const dirty = new Set((await db.allRows()).filter((r) => r.dirty).map((r) => r.s))
+  for (const sp of state.account?.spaces || []) {
+    if (state.token !== token || offline) break
+    if (sp.key === 'family') await attempt(async () => { await sendReasons(token); const d = await http('/family'); if (state.token === token) await gotFamily(d) })
+    else if (sp.key === state.space || dirty.has(sp.school.id)) await attempt(() => syncSchool(sp.school.id, token))
+  }
+  if (!state.account?.spaces?.length) await attempt(refreshAccount)
+  if (state.token === token) await reload()
+  Object.assign(state.sync, { running: false, error, online: !offline && navigator.onLine })
+  emit()
+}
+
+async function syncSchool(id, token) {
+  for (;;) {
+    const local = (await db.rowsOf(id)).filter((r) => r.dirty)
+    const changes = {}
+    const sent = new Map()
+    let more = false
+    for (const t of TABLES) {
+      const rows = local.filter((r) => r.t === t)
+      if (!rows.length) continue
+      changes[t] = rows.slice(0, BATCH).map(({ k, s, t: _t, dirty, ...row }) => { sent.set(k, row.updatedAt); return row }) // eslint-disable-line no-unused-vars
+      if (rows.length > BATCH) { more = true; break } // la suite dépend de cette table : au prochain tour
+    }
+    const mark = (await db.meta.get('cursor' + id)) || { since: 0, scope: null }
+    const res = await post('/schools/' + id + '/sync', { ...mark, changes, device: deviceName() })
+    if (state.token !== token) return // déconnecté pendant l'envoi
+
+    const incoming = []
+    for (const [t, rows] of Object.entries(res.rows)) {
+      for (const r of rows) incoming.push({ ...r, k: db.rowKey(id, t, r.uid), s: id, t, dirty: false })
+    }
+    for (const r of res.rejected) incoming.push({ k: db.rowKey(id, r.table, r.uid), deleted: true })
+    await db.applySync(id, incoming, sent, mark.since === 0 || res.reset)
+    // Ligne refusée : on relit tout pour retrouver la version du serveur.
+    const refused = res.rejected.length > 0
+    await db.meta.set('cursor' + id, refused ? null : { since: res.cursor, scope: res.scope })
+    await saveAccount(res.account)
+    if (refused) state.notice = res.rejected.length + ' modification(s) refusée(s) par l\'école et annulée(s).'
+    if (!more && !refused) return
+  }
+}

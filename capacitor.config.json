@@ -1,0 +1,12 @@
+{
+  "appId": "com.cartable241.app",
+  "appName": "Cartable241",
+  "webDir": "dist",
+  "android": {
+    "backgroundColor": "#0E2A4D",
+    "adjustMarginsForEdgeToEdge": "force"
+  },
+  "server": {
+    "androidScheme": "https"
+  }
+}

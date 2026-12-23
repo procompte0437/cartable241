@@ -1,0 +1,200 @@
+// Petits composants partagés, repris d'Ardoise241 (fenêtres, code secret, menu latéral…).
+import { useEffect, useRef, useState } from 'react'
+import * as store from './store'
+
+const p2 = (n) => String(n).padStart(2, '0')
+export const isoDay = (d = new Date()) => d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate())
+export const frDate = (iso) => (iso ? iso.split('-').reverse().join('/') : '')
+export function dayLabel(iso) {
+  if (iso === isoDay()) return 'Aujourd\'hui'
+  if (iso === isoDay(new Date(Date.now() - 86400000))) return 'Hier'
+  const s = new Date(iso + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })
+  return s.charAt(0).toUpperCase() + s.slice(1)
+}
+export const mark = (n) => (n === null || n === undefined ? '—' : Number(n).toLocaleString('fr-FR', { maximumFractionDigits: 2 }))
+export const avg20 = (n) => (n === null || n === undefined ? '—' : Number(n).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))
+export const plural = (n, one, many = one + 's') => n + ' ' + (n > 1 ? many : one)
+export const termName = (t, terms) => (t === 1 ? '1er' : t + 'e') + (terms === 2 ? ' semestre' : ' trimestre')
+export const SLOTS = [['M', 'Matin'], ['A', 'Après-midi'], ...Array.from({ length: 11 }, (_, i) => [p2(i + 7), (i + 7) + ' h'])]
+export const slotName = (s) => Object.fromEntries(SLOTS)[s] || s
+
+// ------------------------------------------------------------------ bouton retour Android
+
+const openSheets = []
+export function handleBack() {
+  document.activeElement?.blur?.() // enregistre la note en cours de saisie
+  if (openSheets.length) { openSheets[openSheets.length - 1].current(); return true }
+  const back = document.querySelector('button.back')
+  if (back) { back.click(); return true }
+  return false
+}
+export function useBackClose(onClose) {
+  const ref = useRef(onClose)
+  useEffect(() => { ref.current = onClose })
+  useEffect(() => {
+    openSheets.push(ref)
+    return () => { const i = openSheets.indexOf(ref); if (i >= 0) openSheets.splice(i, 1) }
+  }, [])
+}
+
+// ------------------------------------------------------------------ fenêtres et formulaires
+
+export function Sheet({ title, onClose, children }) {
+  useBackClose(onClose)
+  // On ne ferme que si le toucher commence ET finit sur le fond : à l'ouverture du
+  // clavier, la fenêtre bouge et le clic peut tomber à côté.
+  const down = useRef(false)
+  return (
+    <div className="ov"
+      onPointerDown={(e) => {
+        const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '') && e.currentTarget.contains(document.activeElement)
+        down.current = !typing && e.target === e.currentTarget
+      }}
+      onClick={(e) => { if (down.current && e.target === e.currentTarget) onClose(); down.current = false }}>
+      <div className="sheet" role="dialog" aria-modal="true" aria-label={title}><h3>{title}</h3>{children}</div>
+    </div>
+  )
+}
+
+export function Secret(props) {
+  const [show, setShow] = useState(false)
+  return (
+    <div className="secret">
+      <input className="field" type={show ? 'text' : 'password'} inputMode="numeric" maxLength={6} autoComplete="off" placeholder="••••••" {...props}
+        onChange={(e) => props.onChange(e.target.value.replace(/\D/g, ''))} />
+      <button type="button" className="eye" onClick={() => setShow((v) => !v)} aria-label={show ? 'Masquer le code' : 'Afficher le code'}>{show ? '🙈' : '👁️'}</button>
+    </div>
+  )
+}
+
+function Field({ f, value, onChange }) {
+  const common = { className: 'field', id: 'f-' + f.k, value: value ?? '', onChange: (e) => onChange(e.target.value) }
+  if (f.type === 'secret') return <Secret id={common.id} value={value ?? ''} onChange={onChange} />
+  if (f.type === 'area') return <textarea {...common} maxLength={f.max} placeholder={f.placeholder} />
+  if (f.options) {
+    return <select {...common}>{f.empty !== undefined && <option value="">{f.empty}</option>}{f.options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+  }
+  return <input {...common} type={f.type || 'text'} inputMode={f.inputMode} maxLength={f.max} placeholder={f.placeholder} />
+}
+
+/** Fenêtre de formulaire : fields = [{ k, label, type, options, required, show }]. */
+export function FormSheet({ title, text, fields, initial = {}, submit = 'Enregistrer', danger, onSubmit, onClose, onDelete, deleteLabel = 'Supprimer' }) {
+  const [v, setV] = useState(initial)
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [sure, setSure] = useState(false)
+  async function run(fn) {
+    setBusy(true)
+    setErr('')
+    try { await fn(); onClose() } catch (e) { setErr(e.message || 'Erreur'); setBusy(false) }
+  }
+  function go(e) {
+    e.preventDefault()
+    const missing = fields.find((f) => f.required && (!f.show || f.show(v)) && !String(v[f.k] ?? '').trim())
+    if (missing) return setErr('Remplissez « ' + missing.label + ' ».')
+    const clean = Object.fromEntries(Object.entries(v).map(([k, x]) => [k, typeof x === 'string' ? x.trim() || null : x]))
+    run(() => onSubmit(clean))
+  }
+  return (
+    <Sheet title={title} onClose={onClose}>
+      <form onSubmit={go}>
+        {text && <p>{text}</p>}
+        {fields.filter((f) => !f.show || f.show(v)).map((f) => (
+          <div key={f.k}><label className="lbl" htmlFor={'f-' + f.k}>{f.label}</label><Field f={f} value={v[f.k]} onChange={(x) => setV((o) => ({ ...o, [f.k]: x }))} /></div>
+        ))}
+        <div className="err" role="alert">{err}</div>
+        <div className="btns">
+          <button className="btn out" type="button" onClick={onClose}>Annuler</button>
+          <button className={danger ? 'btn danger' : 'btn dark'} disabled={busy}>{busy ? '…' : submit}</button>
+        </div>
+        {onDelete && <button className="linkbtn red" type="button" disabled={busy} onClick={() => (sure ? run(onDelete) : setSure(true))}>{sure ? 'Toucher encore pour confirmer' : deleteLabel}</button>}
+      </form>
+    </Sheet>
+  )
+}
+
+export function Confirm({ title, text, submit, danger, onSubmit, onClose }) {
+  return <FormSheet title={title} text={text} fields={[]} submit={submit} danger={danger} onSubmit={onSubmit} onClose={onClose} />
+}
+
+// ------------------------------------------------------------------ navigation
+
+export function SyncDot({ s }) {
+  const y = s.sync
+  let cls = 'ok'
+  let label = 'À jour'
+  if (y.running && y.pending) { cls = 'run'; label = 'Envoi…' }
+  else if (!y.online) { cls = 'off'; label = y.pending ? 'Hors ligne · ' + y.pending : 'Hors ligne' }
+  else if (y.error) { cls = 'off'; label = 'À synchroniser' }
+  else if (y.pending) { cls = 'run'; label = y.pending + ' en attente' }
+  return <button className={'sync ' + cls} type="button" onClick={() => store.sync()} title={y.error || label}><i />{label}</button>
+}
+
+export function Top({ title, sub, onBack, onMenu, badge, children }) {
+  return (
+    <header className="top">
+      {onBack ? <button className="back" type="button" onClick={onBack} aria-label="Retour">‹</button>
+        : <button className="menu" type="button" onClick={onMenu} aria-label="Ouvrir le menu"><span /><span /><span />{badge > 0 && <i>{badge}</i>}</button>}
+      <div className="grow"><h1>{title}</h1>{sub && <p>{sub}</p>}</div>
+      {children}
+    </header>
+  )
+}
+
+export function SideNav({ s, items, current, onPick, onHide }) {
+  useBackClose(onHide)
+  const here = store.current()
+  const label = (x) => (x.key === 'family' ? (x.role === 'student' ? 'Mon espace élève' : 'Mes enfants') : x.school.name)
+  return (
+    <div className="sidenav-ov" onClick={(e) => { if (e.target === e.currentTarget) onHide() }}>
+      <nav className="sidenav" aria-label="Menu">
+        <div className="dh"><img src="/icon192.png" alt="" /><div><b>Cartable241</b><small>{s.account?.name}</small></div></div>
+        <ul>
+          {items.map((it) => (it.sep ? <li key={it.sep} className="dsep">{it.sep}</li> : (
+            <li key={it.key}><button type="button" className={current === it.key ? 'on' : ''} onClick={() => { onHide(); onPick(it.key) }}>
+              <span className="di">{it.icon}</span><span className="dl">{it.label}</span>{it.badge > 0 && <span className="dbadge">{it.badge}</span>}
+            </button></li>
+          )))}
+          {s.account.spaces.length > 1 && <li className="dsep">Changer d'espace</li>}
+          {s.account.spaces.length > 1 && s.account.spaces.map((x) => (
+            <li key={x.key}><button type="button" className={here?.key === x.key ? 'on' : ''} onClick={() => { onHide(); store.setSpace(x.key) }}>
+              <span className="di">{x.key === 'family' ? '👨‍👩‍👧' : '🏫'}</span><span className="dl">{label(x)}</span>
+            </button></li>
+          ))}
+        </ul>
+      </nav>
+    </div>
+  )
+}
+
+export function Seg({ options, value, onChange, label }) {
+  return <div className="seg" role="group" aria-label={label}>{options.map(([k, l]) => <button key={k} type="button" className={value === k ? 'on' : ''} aria-pressed={value === k} onClick={() => onChange(k)}>{l}</button>)}</div>
+}
+export function Terms({ terms, value, onChange }) {
+  return <Seg label="Période" value={value} onChange={onChange} options={Array.from({ length: terms }, (_, i) => [i + 1, (terms === 2 ? 'Sem. ' : 'Trim. ') + (i + 1)])} />
+}
+
+export function Photo({ hash, path, name, big }) {
+  const url = store.photo(hash, path)
+  const initials = String(name || '?').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase()
+  return <span className={big ? 'avatar big' : 'avatar'}>{url ? <img src={url} alt="" /> : initials}</span>
+}
+
+export function PdfButton({ run, toast, children = 'PDF', className = 'btn out' }) {
+  const [busy, setBusy] = useState(false)
+  return <button className={className} type="button" disabled={busy} onClick={async () => {
+    setBusy(true)
+    try { await run(); if (!store.isNative()) toast('PDF téléchargé.') } catch (e) { toast('PDF impossible : ' + (e?.message || e)) } finally { setBusy(false) }
+  }}>{busy ? 'Préparation…' : <>📄 {children}</>}</button>
+}
+
+export const Empty = ({ children }) => <div className="empty">{children}</div>
+
+/** Partage un texte (WhatsApp, SMS…) ou le copie sur ordinateur. */
+export async function shareText(text, toast) {
+  try {
+    if (store.isNative()) { const { Share } = await import('@capacitor/share'); await Share.share({ text }) } else { await navigator.clipboard.writeText(text); toast('Texte copié.') }
+  } catch (e) {
+    if (!/cancel/i.test(String(e?.message || e))) toast('Partage impossible.')
+  }
+}
