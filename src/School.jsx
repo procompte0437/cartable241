@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import * as store from './store'
 import * as pdf from './pdf'
 import { average, mean, parseMark, parseStudents } from './calc'
-import { Confirm, Empty, FormSheet, PdfButton, Photo, SLOTS, Seg, Terms, avg20, dayLabel, frDate, isoDay, mark, placeFields, plural, shareText, slotName, termName, usePlaces } from './ui.jsx'
+import { Confirm, Empty, FormSheet, PdfButton, Photo, SLOTS, Seg, Terms, Tiles, avg20, dayLabel, frDate, isoDay, mark, placeFields, plural, shareText, slotName, termName, usePlaces } from './ui.jsx'
 import { FeesPanel, FeesView, PaymentTable, PaymentsView, StudentFees, UnpaidView } from './Fees.jsx'
 import { Icon } from './icons.jsx'
 import { CardPreview } from './Cards.jsx'
@@ -12,59 +12,58 @@ import { TimetableView } from './Timetable.jsx'
 import { YearView } from './Year.jsx'
 import { NoticeCard } from './Notice.jsx'
 import { Panel, Pick, Table } from './Table.jsx'
+import { ClassHome, Home, LevelView, StudentHome, StudentMarks, StudentReports } from './Browse.jsx'
+import { ProgramView, Programs } from './Program.jsx'
+import { Honors } from './Honors.jsx'
+import { LEVELS, levelOf } from './levels'
 
 const { find, studentName, subjectOf, className, studentsOf, save } = store
 
 export default function SchoolSpace({ s, page, go, header, account, toast }) {
   const boss = store.isDirection()
+  const censeur = store.isCenseur()
+  const teaches = boss || !censeur || s.data.courses.length > 0 // un censeur peut aussi avoir des cours
   const school = store.current().school
   const toJustify = s.data.absences.filter((a) => a.parent_reason && !a.justified).length
-  const items = boss ? [
-    { key: 'home', icon: 'home', label: 'Tableau de bord' },
-    { sep: 'Scolarité' },
-    { key: 'students', icon: 'students', label: 'Élèves' }, { key: 'classes', icon: 'classes', label: 'Classes' },
-    { key: 'subjects', icon: 'subjects', label: 'Matières' }, { key: 'staff', icon: 'staff', label: 'Personnel' },
-    { sep: 'Vie scolaire' },
-    { key: 'roll', icon: 'roll', label: 'Appel' }, { key: 'absences', icon: 'absences', label: 'Absences et retards', badge: toJustify },
-    { key: 'timetable', icon: 'timetable', label: 'Emploi du temps' },
-    { sep: 'Évaluation' },
-    { key: 'courses', icon: 'grades', label: 'Notes' }, { key: 'reports', icon: 'reports', label: 'Bulletins' },
-    { sep: 'Finances' },
-    { key: 'fees', icon: 'fees', label: 'Frais' }, { key: 'payments', icon: 'payments', label: 'Paiements' }, { key: 'unpaid', icon: 'alert', label: 'Impayés' },
-    { sep: 'Établissement' },
-    { key: 'notices', icon: 'notices', label: 'Messages' }, { key: 'year', icon: 'year', label: 'Passage d\'année' }, { key: 'settings', icon: 'settings', label: 'Paramètres' },
-  ] : [
-    { key: 'home', icon: 'home', label: 'Tableau de bord' }, { key: 'students', icon: 'students', label: 'Mes élèves' },
-    { key: 'courses', icon: 'grades', label: 'Notes' }, { key: 'roll', icon: 'roll', label: 'Appel' },
-    { key: 'absences', icon: 'absences', label: 'Absences et retards' }, { key: 'timetable', icon: 'timetable', label: 'Emploi du temps' }, { key: 'notices', icon: 'notices', label: 'Devoirs et messages' },
+  // Menu court : le quotidien ici, tout le reste dans « Administration ».
+  const items = [
+    { key: 'home', icon: 'home', label: 'Accueil' }, ...(teaches ? [{ key: 'roll', icon: 'roll', label: 'Appel' }] : []), ...(censeur ? [{ key: 'codes', icon: 'key', label: 'Codes des classes' }] : []), { key: 'notices', icon: 'notices', label: 'Devoirs et messages' },
+    ...(boss ? [{ key: 'admin', icon: 'settings', label: 'Administration', badge: toJustify }] : teaches ? [{ key: 'timetable', icon: 'timetable', label: 'Emploi du temps' }] : []),
   ]
   const course = page.course && find('courses', page.course)
   const evaluation = page.evaluation && find('evaluations', page.evaluation)
   const student = page.student && find('students', page.student)
   const p = { s, go, boss, school, toast }
+  const ofStudent = (View) => (student ? <View {...p} x={student} /> : <Empty>Cet élève n'est plus dans l'école.</Empty>)
   const views = {
-    home: [school.name, boss ? 'Direction · ' + school.year : 'Enseignant · ' + school.year, () => <Home {...p} toJustify={toJustify} />],
+    home: ['Accueil', store.getState().account.name, () => <Home {...p} notes={<Notes {...p} toJustify={toJustify} />} setup={boss && <Setup {...p} />} />],
+    level: [page.level, school.name, () => <LevelView {...p} level={page.level} />],
+    class: [className(page.uid), plural(studentsOf(page.uid).length, 'élève'), () => <ClassHome {...p} uid={page.uid} />],
+    student: [studentName(student), student && className(student.class_uid), () => ofStudent(StudentHome)],
+    studentabs: ['Absences', studentName(student), () => <AbsenceTable rows={s.data.absences.filter((a) => a.student_uid === page.student)} boss={boss} hideName />],
+    studentmarks: ['Notes', studentName(student), () => ofStudent(StudentMarks)],
+    programs: ['Programme annuel', className(page.cls), () => <Programs {...p} cls={page.cls} />],
+    program: [subjectOf(course), course && 'Programme · ' + className(course.class_uid), () => (course ? <ProgramView {...p} course={course} /> : <Empty>Cette matière n'est plus disponible.</Empty>)],
     account: ['Mon compte', null, () => account],
-    help: ['Aide', 'Guide d\'utilisation', () => <Help role={boss ? 'direction' : 'teacher'} go={go} />],
-    timetable: ['Emploi du temps', school.year, () => <TimetableView {...p} />],
-    students: [boss ? 'Élèves' : 'Mes élèves', school.name, () => <Students {...p} />],
-    classes: ['Classes', school.name, () => <Classes {...p} />],
-    class: [className(page.uid), plural(studentsOf(page.uid).length, 'élève'), () => <ClassView {...p} uid={page.uid} />],
-    student: [studentName(student), student && className(student.class_uid), () => (student ? <StudentView {...p} x={student} /> : <Empty>Cet élève n'est plus dans l'école.</Empty>)],
-    subjects: ['Matières', school.name, () => <Subjects {...p} />],
-    staff: ['Personnel', school.name, () => <StaffView {...p} />],
-    roll: ['Appel', 'Présences du jour', () => <Roll {...p} />],
+    help: ['Aide', 'Guide d\'utilisation', () => <Help role={boss ? 'direction' : censeur ? 'censeur' : 'teacher'} go={go} />],
+    timetable: ['Emploi du temps', school.year, () => <TimetableView {...p} cls={page.cls} />],
+    roll: ['Appel', 'Présences du jour', () => <Roll {...p} cls={page.cls} />],
     absences: ['Absences et retards', school.name, () => <Absences {...p} start={page.only} />],
-    courses: ['Notes', 'Ouvrez une matière pour saisir les notes', () => <Courses {...p} />],
+    courses: ['Notes', 'Ouvrez une matière pour saisir les notes', () => <Courses {...p} start={page.cls} />],
     course: [subjectOf(course), course && className(course.class_uid), () => (course ? <CourseView {...p} course={course} /> : <Empty>Cette matière n'est plus disponible.</Empty>)],
     evaluation: [evaluation?.title, evaluation && subjectOf(find('courses', evaluation.course_uid)) + ' · sur ' + mark(evaluation.max), () => (evaluation ? <GradeEntry {...p} evaluation={evaluation} /> : <Empty>Cette évaluation a été supprimée.</Empty>)],
-    reports: ['Bulletins', school.year, () => <Reports {...p} />],
-    ...(boss && { // l'argent ne regarde que la direction
+    ...((boss || censeur) && { codes: ['Codes des classes', page.cls ? className(page.cls) : school.name, () => <Codes {...p} cls={page.cls} />] }),
+    ...(boss && { // l'administration de l'école ne regarde que la direction
+      admin: ['Administration', school.name, () => <Admin {...p} toJustify={toJustify} />], dash: ['Tableau de bord', school.year, () => <Dashboard {...p} />],
+      students: ['Élèves', school.name, () => <Students {...p} />], studentcfg: [studentName(student), 'Fiche de l\'élève', () => ofStudent(StudentView)],
+      studentreports: ['Bulletins', studentName(student), () => ofStudent(StudentReports)],
+      classes: ['Classes', school.name, () => <Classes {...p} />], classcfg: [className(page.uid), 'Réglages de la classe', () => <ClassView {...p} uid={page.uid} />],
+      subjects: ['Matières', school.name, () => <Subjects {...p} />], staff: ['Personnel', school.name, () => <StaffView {...p} />],
+      reports: ['Bulletins', school.year, () => <Reports {...p} cls={page.cls} />], honor: ['Tableau d\'honneur', school.year, () => <Honors {...p} cls={page.cls} />],
       fees: ['Frais de scolarité', school.year, () => <FeesView {...p} />], payments: ['Paiements', school.year, () => <PaymentsView {...p} />], unpaid: ['Impayés', school.year, () => <UnpaidView {...p} />],
-      year: ['Passage d\'année', 'De ' + school.year + ' à l\'année suivante', () => <YearView {...p} />],
+      settings: ['Paramètres', school.name, () => <Settings {...p} />], year: ['Passage d\'année', 'De ' + school.year + ' à l\'année suivante', () => <YearView {...p} />],
     }),
-    notices: [boss ? 'Messages' : 'Devoirs et messages', school.name, () => <Notices {...p} />],
-    settings: ['Paramètres', school.name, () => <Settings {...p} />],
+    notices: ['Devoirs et messages', page.cls ? className(page.cls) : school.name, () => <Notices {...p} cls={page.cls} />],
   }
   const [title, sub, body] = views[page.view]
   return <>{header({ title, sub, items, badge: boss ? toJustify : 0 })}{page.view === 'account' ? body() : <main className="pad">{body()}</main>}</>
@@ -90,23 +89,65 @@ function evalStats(s) {
   }
 }
 
-// ------------------------------------------------------------------ accueil
+// ------------------------------------------------------------------ administration
 
-function Home({ s, go, boss, school, toJustify }) {
-  const d = s.data
-  const today = d.absences.filter((a) => a.day === isoDay())
+/** Ce que la direction doit voir en ouvrant l'application. */
+function Notes({ go, boss, toJustify }) {
   const { daysLeft } = store.access()
-  const stats = evalStats(s)
-  const steps = boss ? [
+  if (!boss) return null
+  return <>
+    {daysLeft <= 15 && <div className="found"><b>Il reste {plural(daysLeft, 'jour')} d'accès.</b> Pensez à renouveler l'abonnement de l'école.</div>}
+    {toJustify > 0 && <div className="found"><b>{plural(toJustify, 'motif')} d'absence à vérifier.</b> Des parents ont écrit à l'école. <button type="button" className="rowlink" style={{ textDecoration: 'underline' }} onClick={() => go('absences', { only: 'ask' })}>Voir</button></div>}
+  </>
+}
+
+/** Premières étapes d'une nouvelle école ; disparaît une fois tout rempli. */
+function Setup({ s, go }) {
+  const d = s.data
+  const steps = [
     ['classes', 'Créer les classes', d.classes.length], ['subjects', 'Ajouter les matières', d.subjects.length], ['staff', 'Ajouter les enseignants', d.staff.length > 1],
     ['classes', 'Donner les matières à chaque classe', d.courses.length], ['students', 'Inscrire les élèves', d.students.length],
-  ] : []
-  const started = steps.every((x) => x[2])
+  ]
+  if (steps.every((x) => x[2])) return null
+  return <Panel title="Mettre l'école en route"><div className="list" style={{ margin: 0 }}>{steps.map(([view, label, ok], i) => <Item key={label} icon={<span className={'ico' + (ok ? ' ok' : '')}>{ok ? <Icon name="check" /> : i + 1}</span>} title={label} onClick={() => go(view)} />)}</div></Panel>
+}
+
+function Admin({ go, toJustify }) {
+  const parts = [
+    ['L\'école', [['students', 'students', 'Élèves'], ['classes', 'classes', 'Classes'], ['subjects', 'subjects', 'Matières'], ['staff', 'staff', 'Personnel'], ['codes', 'key', 'Codes'], ['timetable', 'timetable', 'Emploi du temps'], ['settings', 'settings', 'Paramètres']]],
+    ['Résultats et suivi', [['reports', 'reports', 'Bulletins'], ['honor', 'honor', 'Tableau d\'honneur'], ['absences', 'absences', 'Absences', toJustify], ['courses', 'grades', 'Toutes les notes'], ['dash', 'home', 'Tableau de bord'], ['year', 'year', 'Passage d\'année']]],
+    ['Finances', [['fees', 'fees', 'Frais'], ['payments', 'payments', 'Paiements'], ['unpaid', 'alert', 'Impayés']]],
+  ]
+  return parts.map(([title, l]) => <section key={title}><h2>{title}</h2><Tiles small label={title} items={l.map(([key, icon, name, badge]) => ({ key, icon, title: name, badge, onClick: () => go(key) }))} /></section>)
+}
+
+/** Codes de chaque classe : la direction les gère, le censeur les distribue. */
+function Codes({ s, boss, school, toast, cls }) {
+  const [renew, setRenew] = useState(null)
+  const list = s.data.classes.filter((c) => !cls || c.uid === cls)
+  if (!list.length) return <Empty>Aucune classe pour le moment.</Empty>
+  return <>
+    <p className="hint" style={{ marginTop: 0 }}>Le <b>code des notes</b> est demandé à un enseignant pour changer une note enregistrée depuis plus d'une heure. Les <b>codes des familles</b> ouvrent l'application aux parents et aux élèves.</p>
+    <div className="codes">{list.map((c) => <section className="card" key={c.uid}>
+      <div className="kv"><b>{c.name}</b>{c.grades_code ? <span className="code">{c.grades_code}</span> : <span className="mut">Arrive avec internet</span>}</div>
+      <div className="actions" style={{ marginBottom: 0 }}>
+        {c.grades_code && <button type="button" className="btn sm dark" onClick={() => shareText('Cartable241 – ' + school.name + '\nCode pour changer une note en ' + c.name + ' : ' + c.grades_code, toast)}>Partager le code des notes</button>}
+        {studentsOf(c.uid).length > 0 && <PdfButton toast={toast} className="btn sm out" run={() => pdf.codes(school, studentsOf(c.uid), c.name)}>Codes des familles</PdfButton>}
+        {boss && c.grades_code && <button type="button" className="btn sm out" onClick={() => setRenew(c)}>Changer</button>}
+      </div>
+    </section>)}</div>
+    {renew && <Confirm title={'Changer le code des notes de ' + renew.name + ' ?'} submit="Changer" text="L'ancien code ne marchera plus. Il faudra distribuer le nouveau." onClose={() => setRenew(null)} onSubmit={async () => { await store.renewCodes('classes', renew.uid); toast('Nouveau code prêt.') }} />}
+  </>
+}
+
+function Dashboard({ s, go, boss, school }) {
+  const d = s.data
+  const today = d.absences.filter((a) => a.day === isoDay())
+  const stats = evalStats(s)
   const biggest = Math.max(1, ...d.classes.map((c) => studentsOf(c.uid).length))
   const evals = [...d.evaluations].sort((a, b) => b.held_on.localeCompare(a.held_on)).slice(0, 5)
   const notices = [...d.notices].sort((a, b) => b.sent_at - a.sent_at).slice(0, 3)
   return <>
-    {boss && daysLeft <= 15 && <div className="found" style={{ marginTop: 0 }}><b>Il reste {plural(daysLeft, 'jour')} d'accès.</b> Pensez à renouveler l'abonnement de l'école.</div>}
     <div className="kpis">
       <button type="button" onClick={() => go('students')}><b>{d.students.length}</b><small>élèves inscrits</small></button>
       <button type="button" onClick={() => go(boss ? 'classes' : 'courses')}><b>{d.classes.length}</b><small>classes</small></button>
@@ -120,10 +161,8 @@ function Home({ s, go, boss, school, toJustify }) {
       {boss && <button className="btn out" type="button" onClick={() => go('reports')}><Icon name="reports" />Préparer les bulletins</button>}
       <button className="btn out" type="button" onClick={() => go('notices')}><Icon name="notices" />{boss ? 'Écrire un message' : 'Donner un devoir'}</button>
     </div>
-    {toJustify > 0 && boss && <div className="found"><b>{plural(toJustify, 'motif')} d'absence à vérifier.</b> Des parents ont écrit à l'école. <button type="button" className="rowlink" style={{ textDecoration: 'underline' }} onClick={() => go('absences', { only: 'ask' })}>Voir</button></div>}
     <div className="cols">
       <div className="stackv">
-        {!started && <Panel title="Mettre l'école en route"><div className="list" style={{ margin: 0 }}>{steps.map(([view, label, ok], i) => <Item key={label} icon={<span className={'ico' + (ok ? ' ok' : '')}>{ok ? <Icon name="check" /> : i + 1}</span>} title={label} onClick={() => go(view)} />)}</div></Panel>}
         <Panel title="Absents et retards du jour" link="Tout voir" onLink={() => go('absences')}>
           {today.length === 0 ? <Empty>Personne n'est signalé aujourd'hui.</Empty> : <div className="tablewrap"><table><tbody>{today.slice(0, 8).map((a) => <tr key={a.uid}><td><b>{studentName(find('students', a.student_uid))}</b><small>{className(a.class_uid)} · {slotName(a.slot)}</small></td><td className="n"><Kind a={a} /></td></tr>)}</tbody></table></div>}
         </Panel>
@@ -165,7 +204,7 @@ function Students({ s, go, boss }) {
   const ready = s.data.classes.length > 0
   return <>
     {boss && !ready && <div className="found" style={{ marginTop: 0 }}>Créez d'abord une classe pour pouvoir inscrire des élèves. <button type="button" className="rowlink" style={{ textDecoration: 'underline' }} onClick={() => go('classes')}>Créer une classe</button></div>}
-    <Table label="Élèves" rows={rows} cols={studentCols(s, boss, true)} search={studentText} placeholder="Nom, matricule ou classe" unit={['élève']} onOpen={(x) => go('student', { student: x.uid })}
+    <Table label="Élèves" rows={rows} cols={studentCols(s, boss, true)} search={studentText} placeholder="Nom, matricule ou classe" unit={['élève']} onOpen={(x) => go('studentcfg', { student: x.uid })}
       tools={<Pick label="Classe" value={cls} onChange={setCls} options={[...classOptions(s, 'Toutes les classes'), ...(lost ? [['none', 'Sans classe']] : [])]} />}
       action={boss && <Add disabled={!ready} onClick={() => setAdd(true)}>Nouvel élève</Add>} empty="Aucun élève inscrit." />
     {add && <FormSheet title="Nouvel élève" initial={{ class_uid: find('classes', cls) ? cls : '' }} submit="Inscrire" onClose={() => setAdd(false)} onSubmit={(v) => save('students', { ...v, uid: store.newUid('e') })}
@@ -177,14 +216,16 @@ function Classes({ s, go }) {
   const [add, setAdd] = useState(false)
   const rows = s.data.classes.map((c) => { const l = studentsOf(c.uid); return { ...c, n: l.length, f: l.filter((x) => x.sex === 'F').length, m: l.filter((x) => x.sex === 'M').length, k: s.data.courses.filter((x) => x.class_uid === c.uid).length } })
   return <>
-    <Table label="Classes" rows={rows} search={(c) => c.name} placeholder="Rechercher une classe" unit={['classe']} onOpen={(c) => go('class', { uid: c.uid })} empty="Aucune classe. Commencez par la première : 6e A, CM2…"
+    <Table label="Classes" rows={rows} search={(c) => c.name} placeholder="Rechercher une classe" unit={['classe']} onOpen={(c) => go('classcfg', { uid: c.uid })} empty="Aucune classe. Commencez par la première : 6e A, CM2…"
       action={<Add onClick={() => setAdd(true)}>Nouvelle classe</Add>}
       cols={[{ label: 'Classe', cell: (c) => c.name, sort: (c) => c.name }, { label: 'Effectif', num: true, cell: (c) => c.n, sort: (c) => c.n }, { label: 'Filles', num: true, opt: true, cell: (c) => c.f, sort: (c) => c.f },
         { label: 'Garçons', num: true, opt: true, cell: (c) => c.m, sort: (c) => c.m }, { label: 'Matières', num: true, cell: (c) => c.k, sort: (c) => c.k }]} />
-    {add && <FormSheet title="Nouvelle classe" fields={[{ k: 'name', label: 'Nom de la classe', required: true, max: 40, placeholder: 'Ex : 6e A' }]} submit="Créer" onClose={() => setAdd(false)}
-      onSubmit={(v) => save('classes', { uid: store.newUid('k'), name: v.name, position: Math.max(0, ...s.data.classes.map((c) => c.position)) + 1 })} />}
+    {add && <FormSheet title="Nouvelle classe" fields={CLASS_FIELDS} submit="Créer" onClose={() => setAdd(false)}
+      onSubmit={(v) => save('classes', { uid: store.newUid('k'), name: v.name, level: v.level || null, position: Math.max(0, ...s.data.classes.map((c) => c.position)) + 1 })} />}
   </>
 }
+
+const CLASS_FIELDS = [{ k: 'name', label: 'Nom de la classe', required: true, max: 40, placeholder: 'Ex : 4e C' }, { k: 'level', label: 'Niveau', empty: (v) => (v.name ? 'Trouvé d\'après le nom : ' + levelOf({ name: v.name }) : 'Trouvé d\'après le nom'), options: LEVELS.map((l) => [l, l]) }]
 
 const STUDENT_FIELDS = [
   { k: 'last_name', label: 'Nom', required: true, max: 60 }, { k: 'first_name', label: 'Prénom', max: 60 },
@@ -204,7 +245,7 @@ function ClassView({ s, go, uid, toast, school }) {
   return <>
     <Seg label="Classe" value={tab} onChange={setTab} options={[['students', 'Élèves'], ['courses', 'Matières'], ['docs', 'Documents']]} />
     {tab === 'students' && <>
-      <Table label="Élèves de la classe" rows={list} cols={studentCols(s, true, false)} search={studentText} placeholder="Nom ou matricule" unit={['élève']} onOpen={(x) => go('student', { student: x.uid })} empty="Aucun élève dans cette classe."
+      <Table label="Élèves de la classe" rows={list} cols={studentCols(s, true, false)} search={studentText} placeholder="Nom ou matricule" unit={['élève']} onOpen={(x) => go('studentcfg', { student: x.uid })} empty="Aucun élève dans cette classe."
         action={<><button className="btn out" type="button" onClick={() => setModal('paste')}>Coller une liste</button><Add onClick={() => setModal('add')}>Élève</Add></>} />
       <button className="linkbtn" type="button" onClick={() => setModal('rename')}>Modifier la classe</button>
     </>}
@@ -229,7 +270,7 @@ function ClassView({ s, go, uid, toast, school }) {
         await save('students', fresh.map((r) => ({ ...r, uid: store.newUid('e'), class_uid: uid })))
         toast(plural(fresh.length, 'élève inscrit', 'élèves inscrits') + (rows.length > fresh.length ? ', ' + (rows.length - fresh.length) + ' déjà présent(s).' : '.'))
       }} />}
-    {modal === 'rename' && <FormSheet title="Modifier la classe" initial={{ name: cls.name }} fields={[{ k: 'name', label: 'Nom de la classe', required: true, max: 40 }]} onClose={close} onSubmit={(v) => save('classes', { uid, name: v.name })}
+    {modal === 'rename' && <FormSheet title="Modifier la classe" initial={{ name: cls.name, level: cls.level }} fields={CLASS_FIELDS} onClose={close} onSubmit={(v) => save('classes', { uid, name: v.name, level: v.level || null })}
       onDelete={async () => { if (list.length || courses.length || s.data.fees.some((f) => f.class_uid === uid)) throw new Error('Retirez d\'abord ses élèves, ses matières et ses frais.'); await store.remove('classes', uid) }} />}
     {modal?.course && <FormSheet title={modal.course.uid ? subjectOf(modal.course) : 'Ajouter une matière'} initial={{ coef: '1', ...modal.course, ...(modal.course.uid && { coef: String(modal.course.coef) }) }} onClose={close}
       fields={[...(modal.course.uid ? [] : [{ k: 'subject_uid', label: 'Matière', options: free.map((m) => [m.uid, m.name]), empty: 'Choisir…', required: true }]),
@@ -305,14 +346,14 @@ function StaffView({ s, school, toast }) {
   const [modal, setModal] = useState(null)
   const [renew, setRenew] = useState(null)
   const fields = [{ k: 'name', label: 'Nom', required: true, max: 60, placeholder: 'Ex : M. Nguema' }, { k: 'phone', label: 'Téléphone', type: 'tel', max: 30 }]
-  const role = { k: 'role', label: 'Rôle', options: [['teacher', 'Enseignant : ses classes seulement'], ['direction', 'Direction : accès à tout']] }
+  const role = { k: 'role', label: 'Rôle', options: [['teacher', 'Enseignant : ses classes seulement'], ['censeur', 'Censeur : distribue les codes'], ['direction', 'Direction : accès à tout']] }
   return <>
     <Table label="Personnel" rows={s.data.staff} search={(t) => t.name + ' ' + (t.phone || '')} placeholder="Nom ou téléphone" unit={['personne']} onOpen={setModal}
       action={<Add onClick={() => setModal({ role: 'teacher' })}>Ajouter une personne</Add>}
-      cols={[{ label: 'Nom', cell: (t) => t.name, sort: (t) => t.name }, { label: 'Rôle', cell: (t) => (t.role === 'direction' ? 'Direction' : 'Enseignant'), sort: (t) => t.role }, { label: 'Téléphone', cell: (t) => t.phone || '—', sort: (t) => t.phone },
+      cols={[{ label: 'Nom', cell: (t) => t.name, sort: (t) => t.name }, { label: 'Rôle', cell: (t) => ({ direction: 'Direction', censeur: 'Censeur' }[t.role] || 'Enseignant'), sort: (t) => t.role }, { label: 'Téléphone', cell: (t) => t.phone || '—', sort: (t) => t.phone },
         { label: 'Matières', num: true, cell: (t) => s.data.courses.filter((c) => c.staff_uid === t.uid).length, sort: (t) => s.data.courses.filter((c) => c.staff_uid === t.uid).length },
         { label: 'Accès', cell: (t) => (t.invite_code ? <span className="code">{t.invite_code}</span> : <span className={'pill ' + (t.joined ? 'ok' : 'wait')}>{t.joined ? 'Connecté' : 'À synchroniser'}</span>) },
-        { label: 'Actions', act: true, cell: (t) => (t.invite_code ? <button className="btn sm dark" type="button" onClick={() => shareText('Cartable241 – ' + school.name + '\nBonjour ' + t.name + ', installez Cartable241, choisissez « Je suis enseignant » et entrez le code ' + t.invite_code, toast)}>Partager le code</button>
+        { label: 'Actions', act: true, cell: (t) => (t.invite_code ? <button className="btn sm dark" type="button" onClick={() => shareText('Cartable241 – ' + school.name + '\nBonjour ' + t.name + ', installez Cartable241, choisissez « Je suis enseignant ou censeur » et entrez le code ' + t.invite_code, toast)}>Partager le code</button>
           : t.uid !== 'owner' && t.joined && <button className="btn sm out" type="button" onClick={() => setRenew(t)}>Couper l'accès</button>) }]} />
     <p className="hint">Chaque personne reçoit un code pour créer son compte. Le code ne sert qu'une fois.</p>
     {modal && <FormSheet title={modal.uid ? 'Modifier' : 'Ajouter une personne'} initial={modal} fields={modal.uid === 'owner' ? fields : [...fields, role]} onClose={() => setModal(null)} onSubmit={(v) => save('staff', { ...v, uid: modal.uid || store.newUid('t') })}
@@ -341,9 +382,9 @@ function Settings({ school, toast }) {
 
 // ------------------------------------------------------------------ appel et absences
 
-function Roll({ s, school }) {
+function Roll({ s, school, cls }) {
   const classes = s.data.classes
-  const [classUid, setClassUid] = useState(classes[0]?.uid || '')
+  const [classUid, setClassUid] = useState(cls || classes[0]?.uid || '')
   const [day, setDay] = useState(isoDay())
   const [slot, setSlot] = useState(new Date().getHours() < 13 ? 'M' : 'A')
   const list = studentsOf(classUid)
@@ -365,7 +406,7 @@ function Roll({ s, school }) {
     <div className="kpis three slim"><div><b>{states.filter((x) => x !== 'absence').length}</b><small>présents</small></div><div><b>{states.filter((x) => x === 'absence').length}</b><small>absents</small></div><div><b>{states.filter((x) => x === 'retard').length}</b><small>en retard</small></div></div>
     {list.length === 0 && <Empty>Aucun élève dans cette classe.</Empty>}
     {list.length > 0 && <div className="list slim">{list.map((x, i) => (
-      <div className="item" key={x.uid}><span className="grow"><b>{studentName(x)}</b></span>
+      <div className="item" key={x.uid}><Photo hash={x.photo_hash} path={store.studentPhotoPath(x.uid)} name={studentName(x)} /><span className="grow"><b>{studentName(x)}</b></span>
         <div className="roll" role="group" aria-label={studentName(x)}>{[['P', null, 'présent'], ['A', 'absence', 'absent'], ['R', 'retard', 'en retard']].map(([l, kind, name]) => <button key={l} type="button" className={l + (states[i] === kind ? ' on' : '')} aria-pressed={states[i] === kind} aria-label={name} title={name} onClick={() => set(x, kind)}>{l}</button>)}</div>
       </div>
     ))}</div>}
@@ -398,8 +439,8 @@ function Absences({ s, boss, start = 'all' }) {
 
 // ------------------------------------------------------------------ notes
 
-function Courses({ s, go, boss }) {
-  const [cls, setCls] = useState('')
+function Courses({ s, go, boss, start = '' }) {
+  const [cls, setCls] = useState(start)
   const count = (c) => s.data.evaluations.filter((e) => e.course_uid === c.uid).length
   const teacher = (c) => find('staff', c.staff_uid)?.name
   return <Table label="Matières à noter" rows={s.data.courses.filter((c) => !cls || c.class_uid === cls)} unit={['matière']} onOpen={(c) => go('course', { course: c.uid })}
@@ -445,7 +486,7 @@ function CourseView({ s, go, course, school, toast }) {
   </>
 }
 
-function EvalForm({ course, term, year, initial, onClose, onSaved, onDelete, highest = 0 }) {
+function EvalForm({ course, term, year, initial, onClose, onSaved, onDelete, code, highest = 0 }) {
   return <FormSheet title={initial.uid ? 'Modifier l\'évaluation' : 'Nouvelle évaluation'} initial={initial} onClose={onClose} onDelete={onDelete}
     fields={[{ k: 'title', label: 'Titre', required: true, max: 60, placeholder: 'Ex : Devoir n° 1, Composition' }, { k: 'held_on', label: 'Date', type: 'date', required: true }, { k: 'max', label: 'Notée sur', inputMode: 'decimal', required: true }, { k: 'weight', label: 'Poids dans la moyenne (2 = compte double)', inputMode: 'decimal', required: true }]}
     onSubmit={async (v) => {
@@ -455,27 +496,34 @@ function EvalForm({ course, term, year, initial, onClose, onSaved, onDelete, hig
       if (max < highest) throw new Error('Une note déjà saisie dépasse ' + mark(max) + '.')
       if (!(weight >= 0.5 && weight <= 10)) throw new Error('Le poids va de 0,5 à 10.')
       const uid = initial.uid || store.newUid('v')
-      await save('evaluations', { uid, course_uid: course.uid, year: initial.year || year, term, title: v.title, held_on: v.held_on, max, weight })
+      await save('evaluations', { code, uid, course_uid: course.uid, year: initial.year || year, term, title: v.title, held_on: v.held_on, max, weight })
       onSaved?.(uid)
     }} />
 }
 
-function GradeEntry({ s, evaluation }) {
+function GradeEntry({ s, evaluation, toast }) {
   const [edit, setEdit] = useState(false)
+  const [asking, setAsking] = useState(false)
   const course = find('courses', evaluation.course_uid)
   const list = studentsOf(course?.class_uid)
   const grades = new Map(s.data.grades.filter((g) => g.eval_uid === evaluation.uid).map((g) => [g.student_uid, g]))
   const values = [...grades.values()].map((g) => g.value).filter((v) => v !== null)
-  const set = (x, value, absent) => save('grades', { uid: store.gradeUid(evaluation.uid, x.uid), eval_uid: evaluation.uid, student_uid: x.uid, value, absent })
+  const code = store.gradeCode(course?.class_uid)
+  const frozen = (g) => !code && store.gradeLocked(g)
+  const anyFrozen = [...grades.values()].some(frozen)
+  const set = (x, value, absent) => save('grades', { code, uid: store.gradeUid(evaluation.uid, x.uid), eval_uid: evaluation.uid, student_uid: x.uid, value, absent })
   return <>
-    <div className="big"><div className="grow"><small>Moyenne sur {mark(evaluation.max)} · {frDate(evaluation.held_on)}</small><b>{avg20(mean(values))}</b></div><button className="btn sm" type="button" onClick={() => setEdit(true)}>Modifier</button></div>
+    <div className="big"><div className="grow"><small>Moyenne sur {mark(evaluation.max)} · {frDate(evaluation.held_on)}</small><b>{avg20(mean(values))}</b></div><button className="btn sm" type="button" onClick={() => (anyFrozen ? setAsking(true) : setEdit(true))}>Modifier</button></div>
+    {anyFrozen && <div className="found"><b>Des notes sont verrouillées.</b> Pour en changer une, demandez le code de la classe au censeur ou à l'administration.<div className="actions" style={{ marginBottom: 0 }}><button type="button" className="btn sm dark" onClick={() => setAsking(true)}><Icon name="key" />Entrer le code</button></div></div>}
     <p className="hint">Chaque note s'enregistre dès que vous passez à la suivante. Une absence ne compte pas dans la moyenne.</p>
-    {list.length === 0 ? <Empty>Aucun élève dans cette classe.</Empty> : <div className="list slim">{list.map((x) => <GradeRow key={x.uid} name={studentName(x)} g={grades.get(x.uid)} max={evaluation.max} onSet={(v, a) => set(x, v, a)} />)}</div>}
-    {edit && <EvalForm course={course} term={evaluation.term} initial={{ ...evaluation, max: String(evaluation.max), weight: String(evaluation.weight) }} highest={Math.max(0, ...values)} onClose={() => setEdit(false)} onDelete={() => store.remove('evaluations', evaluation.uid)} />}
+    {list.length === 0 ? <Empty>Aucun élève dans cette classe.</Empty> : <div className="list slim">{list.map((x) => <GradeRow key={x.uid} name={studentName(x)} g={grades.get(x.uid)} max={evaluation.max} frozen={frozen(grades.get(x.uid))} onSet={(v, a) => set(x, v, a)} />)}</div>}
+    {edit && <EvalForm course={course} term={evaluation.term} initial={{ ...evaluation, max: String(evaluation.max), weight: String(evaluation.weight) }} highest={Math.max(0, ...values)} onClose={() => setEdit(false)} onDelete={() => save('evaluations', { ...evaluation, code, deleted: true })} code={code} />}
+    {asking && <FormSheet title="Code de la classe" text={'Il permet de changer les notes de ' + className(course?.class_uid) + '.'} submit="Déverrouiller" fields={[{ k: 'code', label: 'Code des notes', required: true, max: 14, placeholder: 'Ex : N7KQ2M9XD' }]} onClose={() => setAsking(false)}
+      onSubmit={async (v) => { const ok = await store.unlockGrades(course.class_uid, v.code); toast(ok ? 'Notes déverrouillées.' : 'Sans internet, le code sera vérifié à l\'envoi des notes.') }} />}
   </>
 }
 
-function GradeRow({ name, g, max, onSet }) {
+function GradeRow({ name, g, max, frozen, onSet }) {
   const shown = g?.value === null || g?.value === undefined ? '' : String(g.value).replace('.', ',')
   const [draft, setDraft] = useState(null) // null = affiche la valeur enregistrée
   const [bad, setBad] = useState(false)
@@ -493,18 +541,18 @@ function GradeRow({ name, g, max, onSet }) {
   useEffect(() => () => last.current(), [])
   return (
     <div className="item"><span className="grow"><b>{name}</b>{bad && <small className="red" role="alert">Note entre 0 et {mark(max)}</small>}</span>
-      <input className={'field gradein' + (bad ? ' bad' : '')} inputMode="decimal" aria-label={'Note de ' + name} value={draft ?? shown} disabled={g?.absent} placeholder={g?.absent ? 'Abs' : '–'}
+      <input className={'field gradein' + (bad ? ' bad' : '')} inputMode="decimal" aria-label={'Note de ' + name} value={draft ?? shown} disabled={g?.absent || frozen} placeholder={g?.absent ? 'Abs' : '–'}
         onFocus={(e) => e.target.select()} onChange={(e) => { setDraft(e.target.value); setBad(false) }} onBlur={commit}
         onKeyDown={(e) => { if (e.key === 'Enter') { const all = [...document.querySelectorAll('.gradein:not(:disabled)')]; (all[all.indexOf(e.target) + 1] || e.target).focus(); if (document.activeElement === e.target) e.target.blur() } }} />
-      <button type="button" className={'absb' + (g?.absent ? ' on' : '')} aria-pressed={!!g?.absent} aria-label={name + ' absent'} onClick={() => { setDraft(null); setBad(false); onSet(null, !g?.absent) }}>Abs</button>
+      <button type="button" disabled={frozen} className={'absb' + (g?.absent ? ' on' : '')} aria-pressed={!!g?.absent} aria-label={name + ' absent'} onClick={() => { setDraft(null); setBad(false); onSet(null, !g?.absent) }}>Abs</button>
     </div>
   )
 }
 
 // ------------------------------------------------------------------ bulletins
 
-function Reports({ s, school, toast }) {
-  const [classUid, setClassUid] = useState(s.data.classes[0]?.uid || '')
+function Reports({ s, school, toast, cls }) {
+  const [classUid, setClassUid] = useState(cls || s.data.classes[0]?.uid || '')
   const [term, setTerm] = useState(() => lastTerm(s.data.evaluations))
   const [preview, setPreview] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -552,18 +600,20 @@ function Reports({ s, school, toast }) {
 
 // ------------------------------------------------------------------ messages
 
-function Notices({ s, boss }) {
+function Notices({ s, boss, cls }) {
   const [modal, setModal] = useState(null)
   const me = store.current().staff
   const audiences = [...(boss ? [['all', 'Toute l\'école'], ['families', 'Toutes les familles'], ['staff', 'Le personnel']] : []), ...s.data.classes.map((c) => ['class:' + c.uid, 'Classe ' + c.name])]
   const label = (n) => (n.audience === 'class' ? className(n.class_uid) : { all: 'Toute l\'école', families: 'Familles', staff: 'Personnel' }[n.audience])
+  const list = cls ? s.data.notices.filter((n) => n.audience === 'class' && n.class_uid === cls) : s.data.notices
+  const start = (kind) => () => setModal({ kind, to: cls ? 'class:' + cls : kind === 'devoir' ? 'class:' + s.data.classes[0].uid : audiences[0][0] })
   return <>
-    <div className="bar"><div className="baract"><Add disabled={!audiences.length} onClick={() => setModal({ kind: boss ? 'info' : 'devoir', to: audiences[0][0] })}>{boss ? 'Nouveau message' : 'Nouveau devoir ou message'}</Add></div></div>
-    {s.data.notices.length === 0 && <Empty>Aucun message.</Empty>}
-    {s.data.notices.map((n) => <NoticeCard key={n.uid} n={n} to={label(n)} onEdit={(boss || n.author_uid === me) && (() => setModal({ ...n, to: n.audience === 'class' ? 'class:' + n.class_uid : n.audience }))} />)}
-    {modal && <FormSheet title={modal.uid ? 'Modifier' : 'Nouveau message'} initial={modal} submit={modal.uid ? 'Enregistrer' : 'Envoyer'} onClose={() => setModal(null)}
-      fields={[{ k: 'kind', label: 'Type', options: [['info', 'Information'], ['devoir', 'Devoir à faire']] }, { k: 'to', label: 'Pour', options: audiences }, { k: 'title', label: 'Titre', required: true, max: 80 }, { k: 'body', label: 'Message', type: 'area', max: 2000 }, { k: 'due_on', label: 'À rendre le', type: 'date', show: (v) => v.kind === 'devoir' }]}
-      onSubmit={(v) => { const [audience, class_uid = null] = v.to.split(':'); return save('notices', { uid: modal.uid || store.newUid('n'), kind: v.kind, audience, class_uid, title: v.title, body: v.body || null, due_on: v.kind === 'devoir' ? v.due_on || null : null, sent_at: modal.sent_at || Math.round(store.now()), author_uid: modal.author_uid || me, author_name: modal.author_name || find('staff', me)?.name }) }}
+    <div className="actions" style={{ marginTop: 0 }}><Add disabled={!s.data.classes.length} onClick={start('devoir')}>Devoir de maison</Add><button type="button" className="btn out" disabled={!audiences.length} onClick={start('info')}>+ Message</button></div>
+    {list.length === 0 && <Empty>{cls ? 'Aucun devoir pour cette classe.' : 'Aucun message.'}</Empty>}
+    {list.map((n) => <NoticeCard key={n.uid} n={n} path={store.imagePath} to={label(n)} onEdit={(boss || n.author_uid === me) && (() => setModal({ ...n, to: n.audience === 'class' ? 'class:' + n.class_uid : n.audience }))} />)}
+    {modal && <FormSheet title={modal.uid ? 'Modifier' : modal.kind === 'devoir' ? 'Devoir de maison' : 'Nouveau message'} initial={modal} submit={modal.uid ? 'Enregistrer' : 'Envoyer'} onClose={() => setModal(null)}
+      fields={[{ k: 'kind', label: 'Type', options: [['info', 'Information'], ['devoir', 'Devoir à faire']] }, { k: 'to', label: 'Pour', options: audiences }, { k: 'title', label: 'Titre', required: true, max: 80 }, { k: 'images', label: 'Photos (facultatif)', type: 'images' }, { k: 'body', label: 'Texte (facultatif)', type: 'area', max: 2000 }, { k: 'due_on', label: 'À rendre le', type: 'date', show: (v) => v.kind === 'devoir' }]}
+      onSubmit={(v) => { const [audience, class_uid = null] = v.to.split(':'); return store.saveNotice({ uid: modal.uid || store.newUid('n'), kind: v.kind, audience, class_uid, title: v.title, body: v.body || null, images: v.images || [], due_on: v.kind === 'devoir' ? v.due_on || null : null, sent_at: modal.sent_at || Math.round(store.now()), author_uid: modal.author_uid || me, author_name: modal.author_name || find('staff', me)?.name }) }}
       onDelete={modal.uid && (() => store.remove('notices', modal.uid))} />}
   </>
 }

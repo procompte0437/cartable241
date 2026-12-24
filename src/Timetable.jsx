@@ -24,8 +24,8 @@ export function Week({ lessons, onOpen }) {
 const rowsFor = (s, keep, byClass) => s.data.lessons.map((l) => ({ ...l, course: find('courses', l.course_uid) })).filter((l) => l.course && keep(l.course))
   .map((l) => ({ ...l, title: subjectOf(l.course), sub: byClass ? find('staff', l.course.staff_uid)?.name : className(l.course.class_uid) }))
 
-export function TimetableView({ s, boss, school, toast, go }) {
-  const [view, setView] = useState(boss ? 'c:' + (s.data.classes[0]?.uid || '') : 'me')
+export function TimetableView({ s, boss, school, toast, go, cls }) {
+  const [view, setView] = useState(boss ? 'c:' + (cls || s.data.classes[0]?.uid || '') : 'me')
   const [modal, setModal] = useState(null)
   const [kind, uid] = view.split(':')
   const byClass = kind === 'c'

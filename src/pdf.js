@@ -4,6 +4,7 @@
 import * as store from './store'
 import { METHODS, money } from './money'
 import { avg20, frDate, mark, termName } from './ui.jsx'
+import { honorOf } from './honor'
 
 const DARK = [14, 42, 77]
 const GOLD = [255, 210, 63]
@@ -293,4 +294,77 @@ export async function gradeSheet(school, course, term, evals, rows, grades) {
     body: rows.map(({ x, avg, remark }) => [clean(store.studentName(x)), ...list.map((e) => { const g = grades.get(store.gradeUid(e.uid, x.uid)); return !g ? '' : g.absent ? 'Abs' : g.value === null ? '' : mark(g.value) }), avg === null ? '-' : avg20(avg), clean(remark?.text)]),
   })
   await finish(doc, 'Releve ' + title + ' T' + term)
+}
+
+/** Programme annuel d'une matière, avec les chapitres déjà faits. */
+export async function program(school, title, chapters) {
+  const { doc, autoTable } = await open()
+  banner(doc, school, 'Année scolaire ' + school.year)
+  fit(doc, 'Programme : ' + title, 14, 36, 180, 14, { bold: true })
+  const terms = [...new Set(chapters.map((c) => c.term))].sort()
+  autoTable(doc, {
+    startY: 41, margin: 14, styles: { ...styles, fontSize: 10 }, headStyles: heads, columnStyles: { 1: { cellWidth: 24, halign: 'center' } }, head: [['Chapitre', 'Fait']],
+    body: terms.flatMap((t) => [[{ content: termName(t, school.terms), colSpan: 2, styles: { fillColor: SOFT, fontStyle: 'bold' } }], ...chapters.filter((c) => c.term === t).map((c) => [clean(c.title), c.done ? 'Oui' : ''])]),
+  })
+  await finish(doc, 'Programme ' + title)
+}
+
+// ------------------------------------------------------------------ tableau d'honneur
+
+/** Double cadre commun au tableau et aux diplômes. */
+function frame(doc) {
+  const W = doc.internal.pageSize.getWidth()
+  const H = doc.internal.pageSize.getHeight()
+  doc.setDrawColor(...DARK)
+  doc.setLineWidth(1.2)
+  doc.rect(7, 7, W - 14, H - 14)
+  doc.setDrawColor(...GOLD)
+  doc.setLineWidth(0.8)
+  doc.rect(9.5, 9.5, W - 19, H - 19)
+  return [W, H]
+}
+
+export async function honorBoard(school, title, term, min, rows) {
+  const { doc, autoTable } = await open()
+  autoTable(doc, {
+    startY: 62, margin: { left: 18, right: 18, top: 20, bottom: 40 }, styles: { ...styles, fontSize: 11, cellPadding: 2.6 }, headStyles: heads, alternateRowStyles: { fillColor: SOFT },
+    columnStyles: { 0: { cellWidth: 16, halign: 'center' }, 3: { halign: 'right', fontStyle: 'bold' } },
+    head: [['Place', 'Élève', 'Classe', 'Moyenne', 'Distinction']], body: rows.map((r) => [r.place, clean(r.name), clean(r.class), clean(avg20(r.avg)), honorOf(r.avg)]),
+    didParseCell: ({ section, column, cell }) => { if (section === 'head' && column.index === 3) cell.styles.halign = 'right' },
+    willDrawPage: ({ pageNumber }) => {
+      const [W] = frame(doc)
+      if (pageNumber > 1) return
+      fit(doc, school.name, W / 2, 21, W - 36, 14, { bold: true, align: 'center' })
+      fit(doc, [school.city, 'Année scolaire ' + school.year].filter(Boolean).join(' - '), W / 2, 27, W - 36, 10, { color: MUTED, align: 'center' })
+      fit(doc, 'TABLEAU D\'HONNEUR', W / 2, 42, W - 36, 26, { bold: true, align: 'center' })
+      fit(doc, title + ' - ' + termName(term, school.terms) + ' - moyenne de ' + min + ' et plus', W / 2, 51, W - 36, 11, { color: MUTED, align: 'center' })
+    },
+  })
+  const [W, H] = [doc.internal.pageSize.getWidth(), doc.internal.pageSize.getHeight()]
+  fit(doc, 'Le chef d\'établissement', W - 24, H - 34, 80, 10, { color: MUTED, align: 'right' })
+  fit(doc, school.head, W - 24, H - 16, 80, 11, { bold: true, align: 'right' })
+  await finish(doc, 'Tableau d honneur T' + term + ' ' + title + ' ' + school.year)
+}
+
+export async function honorDiplomas(rows, title) {
+  const { doc } = await open('landscape')
+  rows.forEach((r, i) => {
+    if (i) doc.addPage()
+    const [W, H] = frame(doc)
+    const mid = (text, y, size, opts) => fit(doc, text, W / 2, y, W - 50, size, { align: 'center', ...opts })
+    mid(r.school.name, 27, 17, { bold: true })
+    mid([r.school.city, 'Année scolaire ' + r.year].filter(Boolean).join(' - '), 35, 11, { color: MUTED })
+    mid(honorOf(r.avg).toUpperCase(), 62, 34, { bold: true })
+    mid('décerné à', 80, 13, { color: MUTED })
+    mid(r.name, 98, 30, { bold: true })
+    doc.setDrawColor(...GOLD)
+    doc.setLineWidth(1)
+    doc.line(W / 2 - 60, 104, W / 2 + 60, 104)
+    mid('Classe : ' + r.class, 117, 14)
+    mid('pour sa moyenne de ' + avg20(r.avg) + ' sur 20 au ' + termName(r.term, r.terms), 127, 14)
+    mid('Rang : ' + r.rank + ' sur ' + r.ranked, 137, 12, { color: MUTED })
+    fit(doc, 'Le chef d\'établissement', W - 30, H - 45, 80, 11, { color: MUTED, align: 'right' })
+    fit(doc, r.school.head, W - 30, H - 20, 80, 12, { bold: true, align: 'right' })
+  })
+  await finish(doc, 'Diplomes ' + title)
 }

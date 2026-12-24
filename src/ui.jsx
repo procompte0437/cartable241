@@ -139,7 +139,7 @@ export function schoolValues(v) {
 export function FieldRow({ f, v, set }) {
   const calc = (x) => (typeof x === 'function' ? x(v) : x)
   return (
-    <div className={f.type === 'area' ? 'full' : undefined}>
+    <div className={['area', 'images'].includes(f.type) ? 'full' : undefined}>
       <label className="lbl" htmlFor={'f-' + f.k}>{f.label}</label>
       <Field f={{ ...f, options: calc(f.options), groups: calc(f.groups), empty: calc(f.empty), disabled: calc(f.disabled) }} value={v[f.k]}
         onChange={(x) => set((o) => ({ ...o, [f.k]: x, ...(f.resets && { [f.resets]: '' }), ...f.fill?.(x, o) }))} />
@@ -152,12 +152,62 @@ const option = ([v, l, off]) => <option key={v} value={v} disabled={off}>{l}</op
 function Field({ f, value, onChange }) {
   const common = { className: 'field', id: 'f-' + f.k, value: value ?? '', onChange: (e) => onChange(e.target.value) }
   if (f.type === 'secret') return <Secret id={common.id} choose={f.choose} value={value ?? ''} onChange={onChange} />
+  if (f.type === 'images') return <ImagesField id={common.id} value={value || []} onChange={onChange} />
   if (f.type === 'area') return <textarea {...common} maxLength={f.max} placeholder={f.placeholder} />
   if (f.options) {
     return <select {...common} disabled={f.disabled}>{f.empty !== undefined && <option value="">{f.empty}</option>}{f.groups?.map(([name, l]) => <optgroup key={name} label={name}>{l.map(option)}</optgroup>)}{f.options.map(option)}</select>
   }
   return <input {...common} type={f.type || 'text'} inputMode={f.inputMode} maxLength={f.max} placeholder={f.placeholder} />
 }
+
+/** Photos d'un devoir : prises avec le téléphone ou choisies, réduites tout de suite. */
+function ImagesField({ id, value, onChange }) {
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  async function add(e) {
+    const files = [...e.target.files]
+    e.target.value = ''
+    if (!files.length) return
+    setErr('')
+    setBusy(true)
+    const list = [...value]
+    try {
+      for (const file of files) {
+        if (list.length >= store.MAX_IMAGES) throw new Error(store.MAX_IMAGES + ' photos au maximum.')
+        const hash = await store.prepareImage(file)
+        if (!list.includes(hash)) list.push(hash)
+      }
+    } catch (x) { setErr(x.message) }
+    onChange(list)
+    setBusy(false)
+  }
+  const pick = (label, icon, props) => <label className={'btn sm out' + (busy ? ' off' : '')}><Icon name={icon} />{label}<input type="file" accept="image/*" className="sr" disabled={busy} onChange={add} {...props} /></label>
+  return <>
+    {value.length > 0 && <div className="shots">{value.map((h, i) => <span key={h}><Shot hash={h} path={store.imagePath(h)} /><button type="button" aria-label={'Retirer la photo ' + (i + 1)} onClick={() => onChange(value.filter((x) => x !== h))}>×</button></span>)}</div>}
+    {value.length < store.MAX_IMAGES && <div className="actions" style={{ margin: 0 }}>{pick('Prendre une photo', 'camera', { capture: 'environment' })}{pick('Choisir des images', 'image', { id, multiple: true })}</div>}
+    {busy && <p className="hint">Préparation de la photo…</p>}<div className="err" role="alert">{err}</div>
+  </>
+}
+/** Photo jointe ; tant qu'elle n'est pas arrivée, on le dit. */
+export function Shot({ hash, path }) {
+  const url = store.photo(hash, path)
+  return url ? <img src={url} alt="" /> : <span className="wait">Photo en attente d'internet</span>
+}
+
+/** Photo d'un enfant, prise avec le téléphone ou choisie. */
+export function PhotoPick({ onPick, busy, again }) {
+  const [open, setOpen] = useState(!again)
+  const pick = (label, icon, props) => <label className={'btn sm out' + (busy ? ' off' : '')}><Icon name={icon} />{label}<input type="file" accept="image/*" className="sr" disabled={busy} onChange={(e) => { const file = e.target.files[0]; e.target.value = ''; if (file) { if (again) setOpen(false); onPick(file) } }} {...props} /></label>
+  if (!open) return <button type="button" className="linkbtn" onClick={() => setOpen(true)}>Changer la photo</button>
+  return <div className="actions" style={{ justifyContent: 'center', margin: '6px 0 0' }}>{pick('Prendre la photo', 'camera', { capture: 'environment' })}{pick('Choisir une image', 'image')}</div>
+}
+
+/** Grandes cases de navigation : [{ key, title, sub, icon, badge, onClick }]. */
+export const Tiles = ({ items, label, small }) => (
+  <div className={small ? 'tiles small' : 'tiles'} role="group" aria-label={label}>{items.map((x) => <button key={x.key || x.title} type="button" onClick={x.onClick}>
+    {x.icon && <Icon name={x.icon} />}<b>{x.title}</b>{x.sub && <small>{x.sub}</small>}{x.badge > 0 && <i className="dbadge">{x.badge}</i>}
+  </button>)}</div>
+)
 
 /** Fenêtre de formulaire : fields = [{ k, label, type, options, required, show }]. */
 export function FormSheet({ title, text, fields, initial = {}, submit = 'Enregistrer', danger, onSubmit, onClose, onDelete, deleteLabel = 'Supprimer' }) {

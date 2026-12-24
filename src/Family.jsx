@@ -7,12 +7,12 @@ import { openAlertSettings } from './alerts'
 import { average, general } from './calc'
 import { Lines } from './Fees.jsx'
 import { METHODS, balance, money } from './money'
-import { Icon } from './icons.jsx'
 import { CardPreview } from './Cards.jsx'
 import { Help } from './Help.jsx'
 import { Week } from './Timetable.jsx'
 import { NoticeCard } from './Notice.jsx'
-import { Confirm, Empty, FormSheet, JoinSheet, PdfButton, Photo, Seg, Terms, avg20, dayLabel, frDate, mark, plural, slotName, termName } from './ui.jsx'
+import { Chapters } from './Program.jsx'
+import { Confirm, Empty, FormSheet, JoinSheet, PdfButton, Photo, PhotoPick, Seg, Terms, Tiles, avg20, dayLabel, frDate, mark, plural, slotName, termName } from './ui.jsx'
 
 export default function FamilySpace({ s, page, go, header, account, toast }) {
   const [id, setId] = useState(null)
@@ -20,19 +20,18 @@ export default function FamilySpace({ s, page, go, header, account, toast }) {
   const child = s.family.find((c) => c.id === id) || s.family[0]
   const unread = (child?.notices || []).filter((n) => n.sent_at > s.seenAt).length
   const items = [
-    { key: 'home', icon: 'home', label: 'Accueil' }, { key: 'marks', icon: 'grades', label: 'Notes' }, { key: 'reports', icon: 'reports', label: 'Bulletins' },
-    { key: 'absences', icon: 'absences', label: 'Absences' }, { key: 'timetable', icon: 'timetable', label: 'Emploi du temps' }, { key: 'notices', icon: 'notices', label: 'Devoirs et messages', badge: unread }, { key: 'card', icon: 'card', label: 'Carte scolaire' },
-    ...(child?.fees ? [{ key: 'fees', icon: 'fees', label: 'Frais de scolarité' }] : []),
+    { key: 'home', icon: 'home', label: 'Accueil' }, { key: 'notices', icon: 'notices', label: 'Devoirs et messages', badge: unread },
   ]
-  const titles = { home: child?.name || 'Cartable241', marks: 'Notes', reports: 'Bulletins', absences: 'Absences', timetable: 'Emploi du temps', help: 'Aide', notices: 'Devoirs et messages', card: 'Carte scolaire', fees: 'Frais de scolarité', account: 'Mon compte' }
-  const View = { home: Home, marks: Marks, reports: Reports, absences: Absences, timetable: Timetable, notices: Notices, card: Card, fees: Fees }[page.view]
+  const several = s.family.length > 1
+  const titles = { child: child?.name, home: store.current()?.role === 'student' ? 'Mon espace' : several ? 'Mes enfants' : 'Mon enfant', program: 'Programme annuel', marks: 'Notes', reports: 'Bulletins', absences: 'Absences', timetable: 'Emploi du temps', help: 'Aide', notices: 'Devoirs et messages', card: 'Carte scolaire', fees: 'Frais de scolarité', account: 'Mon compte' }
+  const View = { home: several ? Children : Home, child: Home, program: Program, marks: Marks, reports: Reports, absences: Absences, timetable: Timetable, notices: Notices, card: Card, fees: Fees }[page.view]
   return <>
-    {header({ title: titles[page.view], sub: child && (page.view === 'home' ? [child.class, child.school.name].filter(Boolean).join(' · ') : child.name), items, badge: unread })}
+    {header({ title: titles[page.view], sub: child && (['home', 'child'].includes(page.view) ? (page.view === 'home' && several ? plural(s.family.length, 'enfant') : child.school.name) : child.name), items, badge: unread })}
     {page.view === 'account' ? account : page.view === 'help' ? <main className="pad"><Help role="family" go={go} /></main> : <main className="pad narrow">
-      {s.family.length > 1 && <Seg label="Enfant" value={child.id} onChange={setId} options={s.family.map((c) => [c.id, c.first_name])} />}
-      {page.view === 'home' && store.current()?.role === 'parent' && <button type="button" className="linkbtn" onClick={() => setAdding(true)}>+ Ajouter un enfant</button>}
+      {several && !['home', 'child'].includes(page.view) && <Seg label="Enfant" value={child.id} onChange={setId} options={s.family.map((c) => [c.id, c.first_name])} />}
       {s.alertsOff && page.view === 'home' && <div className="found"><b>Les notifications sont coupées.</b> Vous ne serez pas prévenu des absences. <button type="button" className="rowlink" style={{ textDecoration: 'underline' }} onClick={openAlertSettings}>Les activer</button></div>}
-      {child ? <View key={child.id} s={s} c={child} go={go} toast={toast} unread={unread} /> : <Empty>{s.sync.running ? 'Chargement…' : s.sync.error || 'Aucun élève rattaché. Ajoutez un code dans « Mon compte ».'}</Empty>}
+      {child ? <View key={child.id} s={s} c={child} go={go} toast={toast} unread={unread} onPick={(x) => { setId(x); go('child') }} /> : <Empty>{s.sync.running ? 'Chargement…' : s.sync.error || 'Aucun élève rattaché. Ajoutez un code dans « Mon compte ».'}</Empty>}
+      {page.view === 'home' && store.current()?.role === 'parent' && <button type="button" className="linkbtn" onClick={() => setAdding(true)}>+ Ajouter un enfant</button>}
       {adding && <JoinSheet parent onClose={() => setAdding(false)} />}
     </main>}
   </>
@@ -48,26 +47,46 @@ function averages(c, term) {
 }
 const lastTerm = (c) => c.evaluations.reduce((t, e) => Math.max(t, e.term), 1)
 const Mark = ({ e }) => <span className={'num ' + (!e.absent && e.value < e.max / 2 ? 'red' : '')}>{e.absent ? 'Abs' : <>{mark(e.value)}<small style={{ display: 'inline' }}>/{mark(e.max)}</small></>}</span>
-const EvalRow = ({ c, e }) => <div className="item"><span className="grow"><b>{c.courses.find((x) => x.uid === e.course_uid)?.subject}</b><small>{e.title} · {frDate(e.held_on)}</small></span><Mark e={e} /></div>
 
-function Home({ c, go, unread }) {
-  const term = lastTerm(c)
+/** Raccourcis du parent : un toucher ouvre le dossier de l'enfant. */
+function Children({ s, onPick }) {
+  return <div className="faces kids">{s.family.map((c) => {
+    const news = c.notices.filter((n) => n.sent_at > s.seenAt).length
+    return <button key={c.id} type="button" onClick={() => onPick(c.id)}><Photo big hash={c.photo_hash} path={'/family/' + c.id + '/photo'} name={c.name} /><b>{c.name}</b><small>{c.class || 'Sans classe'}</small><small>{c.school.name}</small>{news > 0 && <i>{plural(news, 'nouveau message', 'nouveaux messages')}</i>}</button>
+  })}</div>
+}
+
+function Home({ c, go, unread, toast }) {
+  const [busy, setBusy] = useState(false)
+  async function pick(file) {
+    setBusy(true)
+    try { await store.saveChildPhoto(c.id, file); toast('Photo enregistrée. Les enseignants la verront dans leur liste.') } catch (e) { toast(e.message) } finally { setBusy(false) }
+  }
   const open = c.absences.filter((a) => !a.justified).length
   const report = c.reports[c.reports.length - 1]
+  const last = c.evaluations[0]
+  const chapters = (c.programs || []).flatMap((p) => p.chapters)
+  const tiles = [
+    ['absences', 'absences', 'Absences', open ? open + ' non justifiée' + (open > 1 ? 's' : '') : c.absences.length ? 'Toutes justifiées' : 'Aucune'],
+    ['reports', 'reports', 'Bulletin', report ? termName(report.term, report.terms) + ' : ' + avg20(report.avg) : 'Pas encore publié'],
+    ['card', 'card', 'Carte', 'Carte scolaire'],
+    ['marks', 'grades', 'Notes', last ? 'Dernière : ' + (last.absent ? 'Abs' : mark(last.value) + '/' + mark(last.max)) : 'Pas encore de note'],
+    ['notices', 'notices', 'Devoirs', unread ? plural(unread, 'nouveau', 'nouveaux') : 'Et messages', unread],
+    ['program', 'program', 'Programme', chapters.length ? chapters.filter((x) => x.done).length + ' / ' + chapters.length + ' chapitres' : 'De l\'année'],
+    ['timetable', 'timetable', 'Horaires', 'De la semaine'],
+    ...(c.fees ? [['fees', 'fees', 'Frais', 'Et paiements']] : []),
+  ]
   return <>
-    <button type="button" className="big" style={{ width: '100%', textAlign: 'left' }} onClick={() => go('marks')}>
-      <Photo big hash={c.photo_hash} path={'/family/' + c.id + '/photo'} name={c.name} />
-      <span className="grow"><small>Moyenne provisoire du {termName(term, c.school.terms)}</small><b>{avg20(averages(c, term).avg)}</b></span>
-    </button>
-    <div className="kpis three">
-      <button type="button" onClick={() => go('absences')}><b className={open ? 'red' : ''}>{open}</b><small>non justifiées</small></button>
-      <button type="button" onClick={() => go('notices')}><b>{unread}</b><small>nouveaux messages</small></button>
-      <button type="button" onClick={() => go('reports')}><b>{c.reports.length}</b><small>bulletins</small></button>
-    </div>
-    {report && <button type="button" className="item" onClick={() => go('reports')}><span className="ico"><Icon name="reports" /></span><span className="grow"><b>Bulletin du {termName(report.term, report.terms)}</b><small>Rang {report.rank} sur {report.ranked} · {report.mention}</small></span><span className="num">{avg20(report.avg)}</span></button>}
-    <h2>Dernières notes</h2>
-    {c.evaluations.length === 0 ? <Empty>Pas encore de note.</Empty> : c.evaluations.slice(0, 5).map((e) => <EvalRow key={e.uid} c={c} e={e} />)}
+    <div className="face"><Photo big hash={c.photo_hash} path={'/family/' + c.id + '/photo'} name={c.name} /><b>{c.name}</b><small>{[c.class, c.school.name].filter(Boolean).join(' · ')}</small>
+      {c.relation === 'parent' && <PhotoPick key={c.photo_hash ? 'y' : 'n'} again={!!c.photo_hash} busy={busy} onPick={pick} />}</div>
+    <Tiles label={'Dossier de ' + c.first_name} items={tiles.map(([key, icon, title, sub, badge]) => ({ key, icon, title, sub, badge, onClick: () => go(key) }))} />
   </>
+}
+
+function Program({ c }) {
+  const list = c.courses.map((x) => ({ ...x, chapters: (c.programs || []).find((p) => p.course_uid === x.uid)?.chapters || [] })).filter((x) => x.chapters.length)
+  if (!list.length) return <Empty>L'école n'a pas encore partagé les programmes.</Empty>
+  return <div className="help"><div className="list">{list.map((x) => <details key={x.uid}><summary>{x.subject} <small className="mut">{x.chapters.filter((y) => y.done).length} / {plural(x.chapters.length, 'chapitre')}</small></summary><Chapters list={x.chapters} terms={c.school.terms} /></details>)}</div></div>
 }
 
 function Marks({ c }) {
@@ -133,7 +152,7 @@ function Notices({ s, c }) {
   const [seen] = useState(s.seenAt) // les nouveaux restent marqués pendant la lecture
   useEffect(() => { store.markRead() }, [])
   if (!c.notices.length) return <Empty>Aucun message.</Empty>
-  return c.notices.map((n) => <NoticeCard key={n.uid} n={n} isNew={n.sent_at > seen} />)
+  return c.notices.map((n) => <NoticeCard key={n.uid} n={n} isNew={n.sent_at > seen} path={(h) => '/family/' + c.id + '/images/' + h} />)
 }
 
 function Fees({ c, toast }) {

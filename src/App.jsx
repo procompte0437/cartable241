@@ -15,8 +15,8 @@ const Logo = () => <img className="logo" src="/icon192.png" alt="" />
 // ------------------------------------------------------------------ connexion, création de compte
 
 const ROLES = [
-  ['school', '🏫', 'Je dirige une école', 'Créer l\'espace de mon établissement'],
-  ['staff', '👩‍🏫', 'Je suis enseignant', 'Avec le code remis par la direction (E…)'],
+  ['school', '🏫', 'Je suis proviseur ou directeur', 'Enregistrer mon établissement'],
+  ['staff', '👩‍🏫', 'Je suis enseignant ou censeur', 'Avec le code remis par l\'administration (E…)'],
   ['parent', '👨‍👩‍👧', 'Je suis parent', 'Avec le code parent remis par l\'école (P…)'],
   ['student', '🎒', 'Je suis élève', 'Avec le code élève remis par l\'école (S…)'],
 ]
@@ -38,7 +38,7 @@ function Welcome() {
     if (!code) throw new Error('Entrez le code remis par l\'école.')
     if (found.some((x) => x.code === code)) throw new Error('Ce code est déjà dans la liste.')
     const inv = await store.checkInvite(code)
-    if (inv.type !== role) throw new Error('Ce code n\'est pas un code ' + { staff: 'enseignant', parent: 'parent', student: 'élève' }[role] + '.')
+    if (inv.type !== role) throw new Error('Ce code n\'est pas un code ' + { staff: 'du personnel', parent: 'parent', student: 'élève' }[role] + '.')
     setFound([...found, { ...inv, code }])
     setV((o) => ({ ...o, invite: '', name: o.name || (role === 'parent' ? '' : inv.name) }))
   }

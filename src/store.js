@@ -10,7 +10,7 @@ import { startAlerts, stopAlerts } from './alerts'
 
 const BASE = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '')
 // Dans l'ordre des dépendances (comme SyncService) : une évaluation part avant ses notes.
-const TABLES = ['classes', 'subjects', 'staff', 'courses', 'lessons', 'students', 'evaluations', 'grades', 'absences', 'remarks', 'notices', 'reports', 'fees', 'payments']
+const TABLES = ['classes', 'subjects', 'staff', 'courses', 'lessons', 'programs', 'students', 'evaluations', 'grades', 'absences', 'remarks', 'notices', 'reports', 'fees', 'payments']
 const BATCH = 1000
 
 const emptyData = () => Object.fromEntries(TABLES.map((t) => [t, []]))
@@ -109,9 +109,12 @@ function pickSpace(key) {
 export const current = () => state.account?.spaces?.find((x) => x.key === state.space) || null
 export const schoolId = () => current()?.school?.id || null
 export const isDirection = () => current()?.role === 'direction'
+/** Le censeur voit toutes les classes et distribue leurs codes. */
+export const isCenseur = () => current()?.role === 'censeur'
 
 export async function setSpace(key) {
   pickSpace(key)
+  gradeCodes.clear()
   await db.meta.set('space', state.space)
   await reload()
   emit()
@@ -197,6 +200,7 @@ async function forgetAll() {
   stopBackgroundSync()
   if (isNative()) await stopAlerts().catch(() => {})
   alertsFor = null
+  gradeCodes.clear()
   await db.clearAll()
   for (const url of Object.values(state.photos)) if (url) URL.revokeObjectURL(url)
   Object.assign(state, { token: null, account: null, needsLogin: false, space: null, data: emptyData(), family: [], photos: {}, notice: null, alertsOff: false })
@@ -269,7 +273,7 @@ async function reload() {
   const id = schoolId()
   const data = emptyData()
   // Tout ce qui attend, dans toutes les écoles du compte : c'est ce qu'une déconnexion perdrait.
-  const pending = (await db.allRows()).filter((r) => r.dirty).length + Object.keys((await db.meta.get('reasons')) || {}).length
+  const pending = (await db.allRows()).filter((r) => r.dirty).length + Object.keys((await db.meta.get('reasons')) || {}).length + ((await db.meta.get('uploads')) || []).length + Object.keys((await db.meta.get('childPhotos')) || {}).length
   if (id) {
     for (const r of await db.rowsOf(id)) {
       if (!r.deleted) data[r.t]?.push(r)
@@ -318,7 +322,27 @@ export const remove = (table, uid) => save(table, { ...find(table, uid), uid, de
 // Identifiants calculés : deux téléphones qui notent le même élève écrivent la même ligne.
 export const gradeUid = (evalUid, studentUid) => evalUid + '.' + studentUid
 export const absenceUid = (day, slot, studentUid) => day + '.' + slot + '.' + studentUid
+export const programUid = (courseUid, year) => courseUid + '.' + year
 export const remarkUid = (term, courseUid, studentUid) => term + '.' + (courseUid || '_') + '.' + studentUid
+
+// ---------------------------------------------------------------- code des notes
+
+const GRADE_FREE = 3600000 // une heure pour corriger librement, comme GradeLockService
+const gradeCodes = new Map() // classe → code entré, oublié à la fermeture
+/** Note enregistrée depuis plus d'une heure : un enseignant a besoin du code de la classe. */
+export const gradeLocked = (g) => !isDirection() && !!g && (g.absent || g.value !== null) && now() - g.updatedAt > GRADE_FREE
+export const gradeCode = (classUid) => gradeCodes.get(classUid)
+/** Vérifié tout de suite avec internet ; sinon le serveur le vérifiera en recevant les notes. */
+export async function unlockGrades(classUid, code) {
+  let checked = true
+  try { await post('/schools/' + schoolId() + '/classes/' + classUid + '/check', { code }) } catch (e) {
+    if (e.status !== 0) throw e
+    checked = false
+  }
+  gradeCodes.set(classUid, code)
+  emit()
+  return checked
+}
 
 // ---------------------------------------------------------------- appels en ligne de la direction
 
@@ -344,9 +368,13 @@ export async function renewCodes(type, uid) {
   await sync()
 }
 
-async function shrink(file) {
+async function readImage(file) {
   const bitmap = await createImageBitmap(file).catch(() => null)
   if (!bitmap) throw new Error('Image illisible.')
+  return bitmap
+}
+async function shrink(file) {
+  const bitmap = await readImage(file)
   const side = Math.min(bitmap.width, bitmap.height)
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = 240
@@ -382,6 +410,72 @@ export async function photoBlob(hash, path) {
   }
   return blob
 }
+
+// ---------------------------------------------------------------- photos des devoirs et messages
+
+export const MAX_IMAGES = 5
+const IMAGE_BYTES = 1400000 // un peu moins que la limite du serveur
+export const imagePath = (hash) => '/schools/' + schoolId() + '/images/' + hash
+
+/** Réduit une photo en gardant l'écriture lisible, la garde sur le téléphone et renvoie son empreinte. */
+export async function prepareImage(file) {
+  const bitmap = await readImage(file)
+  for (const [side, quality] of [[1600, 0.8], [1600, 0.6], [1200, 0.6], [900, 0.5]]) {
+    const ratio = Math.min(1, side / Math.max(bitmap.width, bitmap.height))
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.max(1, Math.round(bitmap.width * ratio))
+    canvas.height = Math.max(1, Math.round(bitmap.height * ratio))
+    const ctx = canvas.getContext('2d')
+    ctx.fillStyle = '#fff' // une image transparente ne devient pas noire
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality))
+    if (!blob || blob.size > IMAGE_BYTES) continue
+    const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-1', await blob.arrayBuffer()))].map((b) => b.toString(16).padStart(2, '0')).join('')
+    await db.put('photos', blob, hash)
+    return hash
+  }
+  throw new Error('Cette image est trop lourde.')
+}
+
+/** Enregistre le message, puis ses nouvelles photos partent derrière lui, dès qu'il y a internet. */
+export async function saveNotice(row) {
+  const old = find('notices', row.uid)?.images || []
+  const queue = (await db.meta.get('uploads')) || []
+  const fresh = (row.images || []).filter((h) => !old.includes(h) && !queue.some((u) => u.hash === h && u.s === schoolId()))
+  if (fresh.length) await db.meta.set('uploads', [...queue, ...fresh.map((hash) => ({ s: schoolId(), hash }))])
+  await save('notices', row)
+}
+async function sendImages(id, token) {
+  for (const { s: school, hash } of (await db.meta.get('uploads')) || []) {
+    if (school !== id) continue
+    const blob = await db.get('photos', hash)
+    if (blob) {
+      const body = new FormData()
+      body.append('image', blob, 'image.jpg')
+      try {
+        await http('/schools/' + id + '/images/' + hash, { method: 'POST', body })
+      } catch (e) {
+        if (![404, 422].includes(e.status)) throw e // réseau ou serveur : on garde et on réessaiera
+        // Message écrit pendant cet envoi : il partira au prochain tour, sa photo ensuite.
+        if (e.status === 404 && (await db.rowsOf(id)).some((r) => r.t === 'notices' && r.dirty && !r.deleted && r.images?.includes(hash))) continue
+        if (e.status === 422) state.notice = 'Une photo n\'a pas pu être envoyée : ' + e.message
+      }
+    }
+    if (state.token !== token) return
+    await db.meta.set('uploads', ((await db.meta.get('uploads')) || []).filter((u) => u.s !== id || u.hash !== hash))
+  }
+}
+/** Photos des devoirs récents, chargées d'avance pour être lisibles sans internet. */
+async function prefetchImages(children) {
+  const since = now() - 14 * 86400000
+  for (const c of children) {
+    for (const n of c.notices.filter((x) => x.sent_at > since)) {
+      for (const h of n.images || []) await photoBlob(h, '/family/' + c.id + '/images/' + h)
+    }
+  }
+}
+
 export const studentPhotoPath = (uid) => '/schools/' + schoolId() + '/students/' + uid + '/photo'
 
 // ---------------------------------------------------------------- famille
@@ -395,10 +489,11 @@ export async function explainAbsence(childId, absenceId, reason) {
   emit()
   sync()
 }
-/** Motifs écrits sans connexion : montrés tout de suite, envoyés dès que possible. */
+/** Motifs et photos ajoutés sans connexion : montrés tout de suite, envoyés dès que possible. */
 async function withReasons(children) {
   const queue = (await db.meta.get('reasons')) || {}
-  return children.map((c) => ({ ...c, absences: c.absences.map((a) => (queue[a.id] ? { ...a, parent_reason: queue[a.id].reason } : a)) }))
+  const photos = (await db.meta.get('childPhotos')) || {}
+  return children.map((c) => ({ ...c, photo_hash: photos[c.id] || c.photo_hash, absences: c.absences.map((a) => (queue[a.id] ? { ...a, parent_reason: queue[a.id].reason } : a)) }))
 }
 async function sendReasons(token) {
   for (const [id, { child, reason }] of Object.entries((await db.meta.get('reasons')) || {})) {
@@ -411,6 +506,36 @@ async function sendReasons(token) {
     if (state.token !== token) return
     const queue = (await db.meta.get('reasons')) || {}
     if (queue[id]?.reason === reason) { delete queue[id]; await db.meta.set('reasons', queue) } // sauf s'il a été modifié entre-temps
+  }
+}
+/** Photo prise par un parent : visible tout de suite ici, puis chez les enseignants dès qu'il y a internet. */
+export async function saveChildPhoto(childId, file) {
+  const blob = await shrink(file)
+  const hash = newUid('photo')
+  await db.put('photos', blob, hash)
+  await db.meta.set('childPhotos', { ...(await db.meta.get('childPhotos')), [childId]: hash })
+  state.family = await withReasons(state.family)
+  await db.meta.set('family', state.family)
+  await reload()
+  emit()
+  sync()
+}
+async function sendChildPhotos(token) {
+  for (const [id, hash] of Object.entries((await db.meta.get('childPhotos')) || {})) {
+    const blob = await db.get('photos', hash)
+    if (blob) {
+      const body = new FormData()
+      body.append('photo', blob, 'photo.jpg')
+      try {
+        await http('/family/' + id + '/photo', { method: 'POST', body })
+      } catch (e) {
+        if (![403, 404, 422].includes(e.status)) throw e // réseau ou serveur : on garde et on réessaiera
+        state.notice = 'La photo n\'a pas pu être envoyée : ' + e.message
+      }
+    }
+    if (state.token !== token) return
+    const queue = (await db.meta.get('childPhotos')) || {}
+    if (queue[id] === hash) { delete queue[id]; await db.meta.set('childPhotos', queue) } // sauf si une autre photo a été prise
   }
 }
 export async function unlinkChild(childId) {
@@ -453,6 +578,7 @@ async function gotFamily({ children, account }) {
   await saveAccount(account)
   if (news.length || told.length) state.notice = [...new Set([...told, ...news])].join('\n')
   if (news.length) notify([...new Set(news)].join('\n'))
+  prefetchImages(children).catch(() => {}) // réessayé à la prochaine synchronisation
   watchAbsences(children, told.length > 0).then(emit).catch(() => {}) // sans attendre la réponse du parent
   emit()
 }
@@ -519,11 +645,11 @@ async function syncOnce() {
     }
   }
   // Toutes les écoles qui ont quelque chose à envoyer, plus celle qui est ouverte.
-  const dirty = new Set((await db.allRows()).filter((r) => r.dirty).map((r) => r.s))
+  const dirty = new Set([...(await db.allRows()).filter((r) => r.dirty), ...((await db.meta.get('uploads')) || [])].map((r) => r.s))
   for (const sp of state.account?.spaces || []) {
     if (state.token !== token || offline) break
-    if (sp.key === 'family') await attempt(async () => { await sendReasons(token); const d = await http('/family'); if (state.token === token) await gotFamily(d) })
-    else if (sp.key === state.space || dirty.has(sp.school.id)) await attempt(() => syncSchool(sp.school.id, token))
+    if (sp.key === 'family') await attempt(async () => { await sendReasons(token); await sendChildPhotos(token); const d = await http('/family'); if (state.token === token) await gotFamily(d) })
+    else if (sp.key === state.space || dirty.has(sp.school.id)) await attempt(async () => { await syncSchool(sp.school.id, token); if (state.token === token) await sendImages(sp.school.id, token) })
   }
   if (!state.account?.spaces?.length) await attempt(refreshAccount)
   if (state.token === token) await reload()
@@ -557,7 +683,11 @@ async function syncSchool(id, token) {
     const refused = res.rejected.length > 0
     await db.meta.set('cursor' + id, refused ? null : { since: res.cursor, scope: res.scope })
     await saveAccount(res.account)
-    if (refused) state.notice = res.rejected.length + ' modification(s) refusée(s) par l\'école et annulée(s).'
+    if (refused) {
+      const locked = res.rejected.every((r) => ['grades', 'evaluations'].includes(r.table))
+      if (locked) gradeCodes.clear()
+      state.notice = locked ? 'Notes non modifiées : le code de la classe manque ou n\'est pas le bon.' : res.rejected.length + ' modification(s) refusée(s) par l\'école et annulée(s).'
+    }
     if (!more && !refused) return
   }
 }
