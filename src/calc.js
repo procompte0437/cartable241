@@ -54,7 +54,7 @@ export function parseStudents(text) {
     const sex = /^(f|fille|féminin)$/i.test(c[2] || '') ? 'F' : /^(m|g|garçon|masculin)$/i.test(c[2] || '') ? 'M' : null
     const fr = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(c[3] || '')
     const birth = fr ? `${fr[3]}-${fr[2].padStart(2, '0')}-${fr[1].padStart(2, '0')}` : /^\d{4}-\d{2}-\d{2}$/.test(c[3] || '') ? c[3] : null
-    out.push({ last_name: c[0].slice(0, 60), first_name: (c[1] || '').slice(0, 60) || null, sex, birth_date: birth, matricule: (c[4] || '').slice(0, 30) || null })
+    out.push({ last_name: c[0].slice(0, 60), first_name: (c[1] || '').slice(0, 60) || null, sex, birth_date: birth, matricule: (c[4] || '').slice(0, 30) || null, parent_phone: (c[5] || '').slice(0, 30) || null, parent_name: (c[6] || '').slice(0, 60) || null })
   }
   return out
 }

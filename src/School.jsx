@@ -15,8 +15,9 @@ import { Panel, Pick, Table } from './Table.jsx'
 import { ClassHome, Home, LevelView, StudentHome, StudentMarks, StudentReports } from './Browse.jsx'
 import { ProgramView, Programs } from './Program.jsx'
 import { Honors } from './Honors.jsx'
+import { ParentsTab } from './ParentsTab.jsx'
 import { LEVELS, levelOf } from './levels'
-import { parentFields, saveStudent, siblingsOf } from './parents'
+import { importStudents, parentFields, saveStudent, siblingsOf } from './parents'
 
 const { find, studentName, subjectOf, className, studentsOf, save } = store
 
@@ -244,12 +245,13 @@ function ClassView({ s, go, uid, toast, school }) {
   if (!cls) return <Empty>Cette classe a été supprimée.</Empty>
   const free = s.data.subjects.filter((m) => !courses.some((c) => c.subject_uid === m.uid) || m.uid === modal?.course?.subject_uid)
   return <>
-    <Seg label="Classe" value={tab} onChange={setTab} options={[['students', 'Élèves'], ['courses', 'Matières'], ['docs', 'Documents']]} />
+    <Seg label="Classe" value={tab} onChange={setTab} options={[['students', 'Élèves'], ['parents', 'Parents'], ['courses', 'Matières'], ['docs', 'Documents']]} />
     {tab === 'students' && <>
       <Table label="Élèves de la classe" rows={list} cols={studentCols(s, true, false)} search={studentText} placeholder="Nom ou matricule" unit={['élève']} onOpen={(x) => go('studentcfg', { student: x.uid })} empty="Aucun élève dans cette classe."
         action={<><button className="btn out" type="button" onClick={() => setModal('paste')}>Coller une liste</button><Add onClick={() => setModal('add')}>Élève</Add></>} />
       <button className="linkbtn" type="button" onClick={() => setModal('rename')}>Modifier la classe</button>
     </>}
+    {tab === 'parents' && <ParentsTab uid={uid} go={go} school={school} toast={toast} />}
     {tab === 'courses' && (s.data.subjects.length === 0 ? <><Empty>Ajoutez d'abord les matières de l'école.</Empty><button className="btn wide" type="button" onClick={() => go('subjects')}>Ajouter les matières</button></>
       : <Table label="Matières de la classe" rows={courses} onOpen={(c) => setModal({ course: c })} unit={['matière']} empty="Aucune matière dans cette classe." action={<Add onClick={() => setModal({ course: {} })}>Matière dans cette classe</Add>}
         cols={[{ label: 'Matière', cell: subjectOf, sort: subjectOf }, { label: 'Enseignant', cell: (c) => find('staff', c.staff_uid)?.name || 'Sans enseignant', sort: (c) => find('staff', c.staff_uid)?.name }, { label: 'Coefficient', num: true, cell: (c) => mark(c.coef), sort: (c) => c.coef }]} />)}
@@ -261,15 +263,15 @@ function ClassView({ s, go, uid, toast, school }) {
 
     {modal === 'cards' && <CardPreview people={list.map((x) => pdf.cardOf(school, x, cls.name))} name={'Cartes ' + cls.name} toast={toast} onClose={close} />}
     {modal === 'add' && <FormSheet title="Nouvel élève" fields={[...STUDENT_FIELDS, ...parentFields()]} submit="Inscrire" onClose={close} onSubmit={(v) => saveStudent({ ...v, uid: store.newUid('e'), class_uid: uid })} />}
-    {modal === 'paste' && <FormSheet title="Coller une liste" submit="Inscrire" onClose={close} text="Un élève par ligne, copié depuis Excel ou séparé par des points-virgules : Nom ; Prénom ; Sexe (F ou M) ; Naissance ; Matricule. Seul le nom est obligatoire."
-      fields={[{ k: 'list', label: 'Élèves', type: 'area', required: true, placeholder: 'Mba ; Aïcha ; F ; 12/03/2014 ; 26-001' }]}
+    {modal === 'paste' && <FormSheet title="Coller une liste" submit="Inscrire" onClose={close} text="Un élève par ligne, copié depuis Excel ou séparé par des points-virgules : Nom ; Prénom ; Sexe (F ou M) ; Naissance ; Matricule ; Téléphone du parent ; Nom du parent. Seul le nom est obligatoire. Le même numéro relie les frères et sœurs."
+      fields={[{ k: 'list', label: 'Élèves', type: 'area', required: true, placeholder: 'Mba ; Aïcha ; F ; 12/03/2014 ; 26-001 ; 077 12 34 56 ; Mme Mba' }]}
       onSubmit={async (v) => {
         const rows = parseStudents(v.list)
-        const known = new Set(list.map((x) => studentName(x).toLowerCase()))
-        const fresh = rows.filter((r) => !known.has(studentName(r).toLowerCase()))
-        if (!fresh.length) throw new Error(rows.length ? 'Ces élèves sont déjà dans la classe.' : 'Aucun nom trouvé dans cette liste.')
-        await save('students', fresh.map((r) => ({ ...r, uid: store.newUid('e'), class_uid: uid })))
-        toast(plural(fresh.length, 'élève inscrit', 'élèves inscrits') + (rows.length > fresh.length ? ', ' + (rows.length - fresh.length) + ' déjà présent(s).' : '.'))
+        if (!rows.length) throw new Error('Aucun nom trouvé dans cette liste.')
+        const { added, completed } = await importStudents(rows, uid)
+        if (!added && !completed) throw new Error('Ces élèves sont déjà dans la classe.')
+        const skipped = rows.length - added - completed
+        toast([added && plural(added, 'élève inscrit', 'élèves inscrits'), completed && plural(completed, 'parent ajouté', 'parents ajoutés'), skipped && skipped + ' déjà présent(s)'].filter(Boolean).join(', ') + '.')
       }} />}
     {modal === 'rename' && <FormSheet title="Modifier la classe" initial={{ name: cls.name, level: cls.level }} fields={CLASS_FIELDS} onClose={close} onSubmit={(v) => save('classes', { uid, name: v.name, level: v.level || null })}
       onDelete={async () => { if (list.length || courses.length || s.data.fees.some((f) => f.class_uid === uid)) throw new Error('Retirez d\'abord ses élèves, ses matières et ses frais.'); await store.remove('classes', uid) }} />}
