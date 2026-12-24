@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { App as NativeApp } from '@capacitor/app'
 import * as store from './store'
-import { FieldRow, FormSheet, JoinSheet, Secret, SideNav, SyncDot, Top, handleBack, schoolFields, schoolValues, usePlaces, useSideNav } from './ui.jsx'
+import { FieldRow, FormSheet, Invited, JoinSheet, Secret, SideNav, SyncDot, Top, handleBack, schoolFields, schoolValues, usePlaces, useSideNav } from './ui.jsx'
 import SchoolSpace from './School.jsx'
 import FamilySpace from './Family.jsx'
 
@@ -108,11 +108,11 @@ function Welcome() {
           <label className="lbl" htmlFor="invite">Code remis par l'école</label>
           <input id="invite" className="field code" autoCapitalize="characters" autoComplete="off" maxLength={14} placeholder="Ex : P7KQ2M9XD" value={v.invite} onChange={set('invite')} />
           <p className="hint">Vous n'avez pas de code ? Demandez-le au secrétariat de l'école. Si vous avez déjà un compte Cartable241, connectez-vous puis ajoutez ce code dans « Mon compte ».</p>
-          {role === 'parent' && <p className="hint">Plusieurs enfants ? Entrez un premier code, vous ajouterez les autres juste après.</p>}
+          {role === 'parent' && <p className="hint">Un seul code suffit pour tous vos enfants de la même école.</p>}
         </>}
-        {found.map((x) => <div className="found row" key={x.code}><span className="grow"><b>{x.name}</b><br />{x.school}</span>{found.length > 1 && <button type="button" className="rowlink" aria-label={'Retirer ' + x.name} onClick={() => setFound(found.filter((y) => y !== x))}>Retirer</button>}</div>)}
+        {found.map((x) => <div className="found row" key={x.code}><span className="grow"><Invited x={x} /></span>{found.length > 1 && <button type="button" className="rowlink" aria-label={'Retirer ' + x.name} onClick={() => setFound(found.filter((y) => y !== x))}>Retirer</button>}</div>)}
         {role === 'parent' && found.length > 0 && <>
-          <label className="lbl" htmlFor="invite">Un autre enfant ? Entrez son code</label>
+          <label className="lbl" htmlFor="invite">Un enfant dans une autre école ? Entrez son code</label>
           <div className="addcode"><input id="invite" className="field code" autoCapitalize="characters" autoComplete="off" maxLength={14} placeholder="Facultatif" value={v.invite} onChange={set('invite')} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addChild() } }} />
             <button type="button" className="btn out" disabled={busy || !v.invite.trim()} onClick={addChild}>Ajouter</button></div>
         </>}

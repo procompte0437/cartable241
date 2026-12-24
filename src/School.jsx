@@ -16,6 +16,7 @@ import { ClassHome, Home, LevelView, StudentHome, StudentMarks, StudentReports }
 import { ProgramView, Programs } from './Program.jsx'
 import { Honors } from './Honors.jsx'
 import { LEVELS, levelOf } from './levels'
+import { parentFields, saveStudent, siblingsOf } from './parents'
 
 const { find, studentName, subjectOf, className, studentsOf, save } = store
 
@@ -194,7 +195,7 @@ const studentCols = (s, boss, withClass) => [
   { label: 'Naissance', opt: true, cell: (x) => (x.birth_date ? frDate(x.birth_date) : '—'), sort: (x) => x.birth_date },
   ...(boss ? [{ label: 'Famille', cell: (x) => <span className={'pill ' + (x.parents ? 'ok' : '')}>{x.parents ? plural(x.parents, 'parent connecté', 'parents connectés') : 'Pas connectée'}</span>, sort: (x) => x.parents || 0 }] : []),
 ]
-const studentText = (x) => [x.last_name, x.first_name, x.last_name, x.matricule, className(x.class_uid)].join(' ')
+const studentText = (x) => [x.last_name, x.first_name, x.last_name, x.matricule, className(x.class_uid), x.parent_name, x.parent_phone].join(' ')
 
 function Students({ s, go, boss }) {
   const [cls, setCls] = useState('')
@@ -207,8 +208,8 @@ function Students({ s, go, boss }) {
     <Table label="Élèves" rows={rows} cols={studentCols(s, boss, true)} search={studentText} placeholder="Nom, matricule ou classe" unit={['élève']} onOpen={(x) => go('studentcfg', { student: x.uid })}
       tools={<Pick label="Classe" value={cls} onChange={setCls} options={[...classOptions(s, 'Toutes les classes'), ...(lost ? [['none', 'Sans classe']] : [])]} />}
       action={boss && <Add disabled={!ready} onClick={() => setAdd(true)}>Nouvel élève</Add>} empty="Aucun élève inscrit." />
-    {add && <FormSheet title="Nouvel élève" initial={{ class_uid: find('classes', cls) ? cls : '' }} submit="Inscrire" onClose={() => setAdd(false)} onSubmit={(v) => save('students', { ...v, uid: store.newUid('e') })}
-      fields={[...STUDENT_FIELDS, { k: 'class_uid', label: 'Classe', options: classOptions(s), empty: 'Choisir…', required: true }]} />}
+    {add && <FormSheet title="Nouvel élève" initial={{ class_uid: find('classes', cls) ? cls : '' }} submit="Inscrire" onClose={() => setAdd(false)} onSubmit={(v) => saveStudent({ ...v, uid: store.newUid('e') })}
+      fields={[...STUDENT_FIELDS, { k: 'class_uid', label: 'Classe', options: classOptions(s), empty: 'Choisir…', required: true }, ...parentFields()]} />}
   </>
 }
 
@@ -259,7 +260,7 @@ function ClassView({ s, go, uid, toast, school }) {
     </>)}
 
     {modal === 'cards' && <CardPreview people={list.map((x) => pdf.cardOf(school, x, cls.name))} name={'Cartes ' + cls.name} toast={toast} onClose={close} />}
-    {modal === 'add' && <FormSheet title="Nouvel élève" fields={STUDENT_FIELDS} submit="Inscrire" onClose={close} onSubmit={(v) => save('students', { ...v, uid: store.newUid('e'), class_uid: uid })} />}
+    {modal === 'add' && <FormSheet title="Nouvel élève" fields={[...STUDENT_FIELDS, ...parentFields()]} submit="Inscrire" onClose={close} onSubmit={(v) => saveStudent({ ...v, uid: store.newUid('e'), class_uid: uid })} />}
     {modal === 'paste' && <FormSheet title="Coller une liste" submit="Inscrire" onClose={close} text="Un élève par ligne, copié depuis Excel ou séparé par des points-virgules : Nom ; Prénom ; Sexe (F ou M) ; Naissance ; Matricule. Seul le nom est obligatoire."
       fields={[{ k: 'list', label: 'Élèves', type: 'area', required: true, placeholder: 'Mba ; Aïcha ; F ; 12/03/2014 ; 26-001' }]}
       onSubmit={async (v) => {
@@ -280,7 +281,8 @@ function ClassView({ s, go, uid, toast, school }) {
   </>
 }
 
-function StudentView({ s, x, boss, school, toast }) {
+function StudentView({ s, x, go, boss, school, toast }) {
+  const family = siblingsOf(x)
   const [modal, setModal] = useState(null)
   const [busy, setBusy] = useState(false)
   const close = () => setModal(null)
@@ -299,12 +301,19 @@ function StudentView({ s, x, boss, school, toast }) {
         <div className="who" style={{ marginBottom: 8 }}><Photo big hash={x.photo_hash} path={store.studentPhotoPath(x.uid)} name={studentName(x)} />
           {boss && <label className="btn sm out">{busy ? 'Envoi…' : 'Choisir une photo'}<input type="file" accept="image/*" hidden disabled={busy} onChange={pick} /></label>}</div>
         {[['Nom', x.last_name], ['Prénom', x.first_name], ['Classe', className(x.class_uid)], ['Matricule', x.matricule], ['Sexe', { F: 'Fille', M: 'Garçon' }[x.sex]], ['Date de naissance', x.birth_date && frDate(x.birth_date)], ['Lieu de naissance', x.birth_place]].map(([k, v]) => <div className="kv" key={k}><span>{k}</span><b>{v || '—'}</b></div>)}
+        {boss && <>
+          <div className="kv"><span>Parent</span><b>{x.parent_name || '—'}</b></div>
+          <div className="kv"><span>Téléphone du parent</span><b>{x.parent_phone || '—'}</b></div>
+          {family.map((y) => <div className="kv" key={y.uid}><span>Frère ou sœur</span><button type="button" className="rowlink" onClick={() => go('studentcfg', { student: y.uid })}>{studentName(y)} · {className(y.class_uid)}</button></div>)}
+          <div className="actions" style={{ marginBottom: 0 }}>{x.parent_phone ? <button type="button" className="btn sm out" onClick={() => setModal('sibling')}>Inscrire un frère ou une sœur</button> : <button type="button" className="btn sm dark" onClick={() => setModal('edit')}>Ajouter le parent</button>}</div>
+        </>}
       </Panel>
       {boss && <div className="stackv">
         <Panel title="Accès de la famille">
           {x.parent_code ? <>
             <div className="kv"><span>Code parent<br /><small className="mut">{x.parents ? plural(x.parents, 'parent connecté', 'parents connectés') : 'Personne encore'}</small></span><b className="code">{x.parent_code}</b></div>
             <div className="kv"><span>Code élève<br /><small className="mut">{x.has_account ? 'Élève connecté' : 'Pas encore utilisé'}</small></span><b className="code">{x.student_code}</b></div>
+            {family.length > 0 && <p className="hint">Le code parent ouvre aussi {family.map((y) => studentName(y) + ' (' + className(y.class_uid) + ')').join(', ')}.</p>}
             <div className="actions" style={{ marginBottom: 0 }}><button className="btn sm dark" type="button" onClick={() => shareText('Cartable241 – ' + school.name + '\nSuivez la scolarité de ' + studentName(x) + ' : installez Cartable241, choisissez « Je suis parent » et entrez le code ' + x.parent_code, toast)}>Partager le code parent</button><button className="btn sm out" type="button" onClick={() => setModal('codes')}>Changer les codes</button></div>
           </> : <p className="hint">Les codes arrivent dès que l'élève est synchronisé (il faut internet).</p>}
         </Panel>
@@ -319,9 +328,12 @@ function StudentView({ s, x, boss, school, toast }) {
     <h2>Absences et retards</h2>
     <AbsenceTable rows={abs} boss={boss} hideName />
     {modal === 'card' && <CardPreview people={[pdf.cardOf(school, x, className(x.class_uid))]} name={'Carte ' + studentName(x)} toast={toast} onClose={close} />}
-    {modal === 'edit' && <FormSheet title="Modifier l'élève" initial={x} fields={[...STUDENT_FIELDS, { k: 'class_uid', label: 'Classe', options: s.data.classes.map((c) => [c.uid, c.name]), empty: 'Sans classe' }]} onClose={close} onSubmit={(v) => save('students', v)}
+    {modal === 'edit' && <FormSheet title="Modifier l'élève" initial={{ ...x, parent_for: 'all' }} fields={[...STUDENT_FIELDS, { k: 'class_uid', label: 'Classe', options: s.data.classes.map((c) => [c.uid, c.name]), empty: 'Sans classe' }, ...parentFields(x)]} onClose={close} onSubmit={(v) => saveStudent(v, x)}
       deleteLabel="Retirer cet élève et effacer ses données" onDelete={() => store.remove('students', x.uid)} />}
-    {modal === 'codes' && <Confirm title="Changer les codes ?" danger submit="Changer" text="Les parents et l'élève déjà connectés perdront l'accès. Il faudra leur remettre les nouveaux codes." onClose={close} onSubmit={async () => { await store.renewCodes('students', x.uid); toast('Nouveaux codes prêts.') }} />}
+    {modal === 'sibling' && <FormSheet title="Inscrire un frère ou une sœur" initial={{ last_name: x.last_name, parent_name: x.parent_name, parent_phone: x.parent_phone }} submit="Inscrire" onClose={close}
+      fields={[...STUDENT_FIELDS, { k: 'class_uid', label: 'Classe', options: classOptions(s), empty: 'Choisir…', required: true }, ...parentFields()]}
+      onSubmit={async (v) => { await saveStudent({ ...v, uid: store.newUid('e') }); toast('Élève inscrit. Le même code parent l\'ouvre aussi.') }} />}
+    {modal === 'codes' && <Confirm title="Changer les codes ?" danger submit="Changer" text={'Les parents et l\'élève déjà connectés perdront l\'accès. Il faudra leur remettre les nouveaux codes.' + (family.length ? ' Le code parent change aussi pour ' + family.map(studentName).join(', ') + '.' : '')} onClose={close} onSubmit={async () => { await store.renewCodes('students', x.uid); toast('Nouveaux codes prêts.') }} />}
   </>
 }
 

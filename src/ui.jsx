@@ -143,6 +143,7 @@ export function FieldRow({ f, v, set }) {
       <label className="lbl" htmlFor={'f-' + f.k}>{f.label}</label>
       <Field f={{ ...f, options: calc(f.options), groups: calc(f.groups), empty: calc(f.empty), disabled: calc(f.disabled) }} value={v[f.k]}
         onChange={(x) => set((o) => ({ ...o, [f.k]: x, ...(f.resets && { [f.resets]: '' }), ...f.fill?.(x, o) }))} />
+      {f.note?.(v) && <small className="mut" role="status">{f.note(v)}</small>}
     </div>
   )
 }
@@ -246,6 +247,12 @@ export function FormSheet({ title, text, fields, initial = {}, submit = 'Enregis
 }
 
 /** Codes ajoutés un par un sur un compte connecté : la fenêtre reste ouverte pour le suivant. */
+/** À qui appartient un code : pour un code parent, tous ses enfants avec leur classe. */
+export function Invited({ x }) {
+  if (!x.children?.length) return <><b>{x.name}</b><br />{x.school}</>
+  return <>{x.children.map((c, i) => <div key={i}><b>{c.name}</b>{c.class && ' · ' + c.class}</div>)}{x.school}</>
+}
+
 export function JoinSheet({ parent, onClose }) {
   const [code, setCode] = useState('')
   const [added, setAdded] = useState([])
@@ -270,8 +277,8 @@ export function JoinSheet({ parent, onClose }) {
   return (
     <Sheet title={parent ? 'Ajouter un enfant' : 'Ajouter un code'} onClose={close}>
       <form onSubmit={add}>
-        <p>{parent ? 'Entrez le code parent de chaque enfant, l\'un après l\'autre. Il commence par P.' : 'Entrez le code remis par l\'école. Vous pouvez en ajouter plusieurs, l\'un après l\'autre.'}</p>
-        {added.map((x, i) => <div className="found" key={i}><b>{x.name}</b> : ajouté<br />{x.school}</div>)}
+        <p>{parent ? 'Entrez un code parent. Il commence par P et ouvre tous vos enfants de la même école.' : 'Entrez le code remis par l\'école. Vous pouvez en ajouter plusieurs, l\'un après l\'autre.'}</p>
+        {added.map((x, i) => <div className="found" key={i}><Invited x={x} /></div>)}
         <label className="lbl" htmlFor="join">{added.length ? 'Un autre code' : 'Code remis par l\'école'}</label>
         <input id="join" className="field code" autoCapitalize="characters" autoComplete="off" maxLength={14} placeholder="Ex : P7KQ2M9XD" value={code} onChange={(e) => setCode(e.target.value)} />
         <div className="err" role="alert">{err}</div>
