@@ -3,7 +3,7 @@
 // (WhatsApp, Drive, impression…), dans un navigateur il est téléchargé.
 import * as store from './store'
 import { METHODS, money } from './money'
-import { avg20, frDate, mark, termName } from './ui.jsx'
+import { avg20, frDate, isoDay, mark, termName } from './ui.jsx'
 import { honorOf } from './honor'
 
 const DARK = [14, 42, 77]
@@ -280,6 +280,46 @@ export async function classList(school, students, cls) {
     body: students.map((x, i) => [i + 1, clean(x.matricule), clean(store.studentName(x)), x.sex || '', frDate(x.birth_date), clean(x.birth_place)]),
   })
   await finish(doc, 'Liste ' + cls)
+}
+
+/** Liste des présences : une page par mois. P du lundi au vendredi sauf absence ou retard signalé ; le samedi, seulement s'il y a cours (saturday) ou si quelque chose a été signalé ce jour-là. */
+export async function attendance(school, cls, students, absences, from, to, saturday) {
+  const { doc, autoTable } = await open('landscape')
+  const by = new Map()
+  for (const a of absences) by.set(a.student_uid + a.day, [...(by.get(a.student_uid + a.day) || []), a.kind])
+  const signaled = new Set(absences.map((a) => a.day))
+  const months = new Map()
+  for (const d = new Date(from + 'T12:00'); isoDay(d) <= to; d.setDate(d.getDate() + 1)) {
+    if (d.getDay() === 0) continue
+    const key = isoDay(d).slice(0, 7)
+    months.set(key, [...(months.get(key) || []), { day: isoDay(d), open: d.getDay() < 6 || saturday || signaled.has(isoDay(d)), label: 'DLMMJVS'[d.getDay()] + '\n' + d.getDate() }])
+  }
+  if (!months.size) throw new Error('Aucun jour de classe entre ces dates.')
+  let first = true
+  for (const [key, days] of months) {
+    if (!first) doc.addPage()
+    first = false
+    banner(doc, school, 'Année scolaire ' + school.year)
+    fit(doc, 'Liste des présences - ' + cls + ' - ' + new Date(key + '-15T12:00').toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }), 14, 36, 180, 14, { bold: true })
+    fit(doc, 'P : présent   A : absent   R : en retard', 283, 36, 90, 9, { color: MUTED, align: 'right' })
+    const kinds = (x, d) => by.get(x.uid + d.day) || []
+    autoTable(doc, {
+      startY: 41, margin: { top: 14, left: 14, right: 14, bottom: 10 }, styles: { ...styles, fontSize: 8, cellPadding: 1.1, halign: 'center' }, headStyles: { ...heads, cellPadding: 0.8 },
+      columnStyles: { 0: { halign: 'left', cellWidth: 52 } },
+      head: [['Élève', ...days.map((d) => d.label), 'Abs.', 'Ret.']],
+      body: students.map((x) => {
+        const all = days.map((d) => kinds(x, d))
+        const n = (kind) => all.flat().filter((k) => k === kind).length
+        return [clean(store.studentName(x)), ...all.map((k, i) => (k.includes('absence') ? 'A' : k.length ? 'R' : days[i].open ? 'P' : '')), n('absence') || '', n('retard') || '']
+      }),
+      didParseCell: ({ section, cell, column }) => {
+        if (section !== 'body' || column.index === 0) return
+        if (cell.raw === 'A') Object.assign(cell.styles, { fillColor: [251, 225, 222], textColor: [179, 38, 30], fontStyle: 'bold' })
+        if (cell.raw === 'R') Object.assign(cell.styles, { fillColor: [255, 244, 204], fontStyle: 'bold' })
+      },
+    })
+  }
+  await finish(doc, 'Presences ' + cls + ' ' + from + ' ' + to)
 }
 
 export async function gradeSheet(school, course, term, evals, rows, grades) {

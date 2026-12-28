@@ -217,6 +217,32 @@ button.item:hover{background:var(--sel)}
 .tick{width:26px;height:26px;flex:none;display:grid;place-items:center;border:2px solid var(--field);border-radius:7px}.tick.on{background:var(--ok);border-color:var(--ok);color:#fff}.tick svg.i{width:16px;height:16px}
 @media(min-width:900px){.tiles.small{grid-template-columns:repeat(6,minmax(0,1fr))}.tiles{grid-template-columns:repeat(auto-fill,minmax(170px,1fr))}.faces{grid-template-columns:repeat(auto-fill,minmax(128px,1fr))}}
 .faces i{font-style:normal;font-size:12px;font-weight:700;margin-top:4px;padding:2px 8px;border-radius:99px;background:var(--sel);color:var(--k)}
-.faces button.absence{border-color:#B3261E;background:#FDECEA}.faces button.absence i{background:#B3261E;color:#fff}.faces button.retard{border-color:#9A6700;background:#FFF6DC}.faces button.retard i{background:#9A6700;color:#fff}
 .faces button{touch-action:manipulation;user-select:none;-webkit-user-select:none}.faces.kids{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}.faces.kids .avatar{width:110px;height:110px}
 .codes{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(290px,1fr))}.codes .card{margin:0}
+
+/* damier des classes : --c est la couleur du niveau */
+.board{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.board section{display:flex;flex-direction:column;gap:10px;min-width:0}
+.board b{display:block;font-weight:700;overflow-wrap:anywhere}.board small{display:block;font-size:14px}
+.lv{background:var(--c);color:#fff;border-radius:16px;padding:24px 10px;text-align:center}.lv b{font-size:30px;line-height:1.15}button.lv:hover{filter:brightness(1.1)}
+.cl{background:var(--w);border:2px solid var(--c);border-radius:14px;padding:20px 8px;text-align:center}.cl b{color:var(--c);font-size:21px;line-height:1.2}.cl small{color:var(--mut)}.cl:hover{background:color-mix(in srgb,var(--c) 8%,#fff)}
+.board:not(.one) .cl{display:none}
+.board.one{display:block}.cls{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px}
+@media(min-width:900px){.board:not(.one){grid-template-columns:repeat(auto-fit,minmax(120px,1fr));align-items:start}.board:not(.one) .cl{display:block}.board:not(.one) section{max-width:260px}.board .lv{padding:14px 10px}.board .lv b{font-size:24px}}
+
+/* photos des élèves, comme les articles d'Ardoise241 : la photo, puis la partie sombre avec les boutons */
+.photos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.photos article{background:var(--k2);color:#fff;border-radius:16px;overflow:hidden;display:flex;flex-direction:column;border:3px solid var(--k2)}
+.photos .ph{padding:0;display:block;width:100%;aspect-ratio:1}.photos .avatar.big{width:100%;height:100%;border-radius:0;font-size:44px}
+.nm{padding:9px 10px 6px;text-align:center}.nm b,.nm small{display:block;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.nm small{opacity:.85;font-size:14px}
+.do{display:flex;gap:4px;padding:0 5px 6px;margin-top:auto}.do button{flex:1 1 0;min-width:0;min-height:52px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border-radius:10px;background:rgba(255,255,255,.13);font-size:12px;font-weight:600;touch-action:manipulation}.do button:hover{background:rgba(255,255,255,.24)}
+.photos .absence{border-color:#D93A30}.photos .absence .ph{filter:grayscale(1);opacity:.6}.photos .absence .do .a{background:#C62F25}
+.photos .retard{border-color:var(--y)}.photos .retard .do .a{background:var(--y);color:var(--k2)}
+.count.big{color:#fff;font-size:inherit;margin:0 0 14px;padding:12px 16px}.count.big b{font-size:21px}
+@media(min-width:600px){.photos{grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}}
+
+/* un élève s'inscrit */
+.pupil{display:flex;align-items:center;gap:14px;width:100%;background:var(--y);color:var(--k2);border-radius:16px;padding:18px 16px;text-align:left;margin:4px 0 8px}.pupil svg.i{width:34px;height:34px}.pupil b{display:block;font-size:20px;line-height:1.2}.pupil small{display:block;font-size:14px;margin-top:2px}.pupil .chev{font-size:26px}
+.lock h2{text-align:center;font-size:15px;color:var(--mut);margin:20px 0 0}
+.picks{display:grid;gap:10px;max-width:640px}.picks button{display:flex;align-items:center;gap:14px;background:var(--w);border:1px solid var(--line);border-radius:14px;padding:18px 16px;text-align:left}.picks button:hover{border-color:var(--k)}.picks svg.i{width:28px;height:28px;color:var(--k)}.picks b{display:block;font-size:18px;line-height:1.25}.picks small{color:var(--mut)}.picks .chev{font-size:24px;color:var(--mut)}
+.selfie{max-width:420px;margin:0 auto}.selfie>.btn{width:100%;margin-top:8px;min-height:52px}.selfie h2,.selfie p{text-align:center}.selfie .linkbtn{text-align:center;margin:6px auto 0;width:max-content;cursor:pointer}
+.shotbox{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;width:min(260px,72vw);aspect-ratio:1;margin:0 auto;border-radius:24px;overflow:hidden;background:var(--k);color:#fff}label.shotbox{cursor:pointer}.shotbox svg.i{width:60px;height:60px;color:var(--y)}.shotbox b{font-size:18px}.shotbox img{width:100%;height:100%;object-fit:cover}.shotbox:focus-within,.selfie .linkbtn:focus-within{outline:3px solid #2F7DE1;outline-offset:2px}

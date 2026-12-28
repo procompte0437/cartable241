@@ -2,8 +2,10 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { App as NativeApp } from '@capacitor/app'
 import * as store from './store'
 import { FieldRow, FormSheet, Invited, JoinSheet, Secret, SideNav, SyncDot, Top, handleBack, schoolFields, schoolValues, usePlaces, useSideNav } from './ui.jsx'
+import { Icon } from './icons.jsx'
 import SchoolSpace from './School.jsx'
 import FamilySpace from './Family.jsx'
+import { Signup } from './Signup.jsx'
 
 function useStore() {
   useSyncExternalStore(store.subscribe, store.snapshot)
@@ -18,11 +20,11 @@ const ROLES = [
   ['school', '🏫', 'Je suis proviseur ou directeur', 'Enregistrer mon établissement'],
   ['staff', '👩‍🏫', 'Je suis enseignant ou censeur', 'Avec le code remis par l\'administration (E…)'],
   ['parent', '👨‍👩‍👧', 'Je suis parent', 'Avec le code parent remis par l\'école (P…)'],
-  ['student', '🎒', 'Je suis élève', 'Avec le code élève remis par l\'école (S…)'],
+  ['student', '🎒', 'Je suis élève et je veux voir mes notes', 'Avec le code élève remis par l\'école (S…)'],
 ]
 
 function Welcome() {
-  const [mode, setMode] = useState('login') // login | role | form
+  const [mode, setMode] = useState('login') // login | role | form | signup
   const [role, setRole] = useState(null)
   const [saved, setSaved] = useState(store.knownPhone)
   const [v, setV] = useState({ phone: '', name: '', code: '', confirm: '', invite: '', school: '', school_id: '', city: '', province_id: '', city_id: '' })
@@ -40,7 +42,9 @@ function Welcome() {
     const inv = await store.checkInvite(code)
     if (inv.type !== role) throw new Error('Ce code n\'est pas un code ' + { staff: 'du personnel', parent: 'parent', student: 'élève' }[role] + '.')
     setFound([...found, { ...inv, code }])
-    setV((o) => ({ ...o, invite: '', name: o.name || (role === 'parent' ? '' : inv.name) }))
+    // L'école a déjà écrit le nom et le numéro du parent : il n'a plus qu'à choisir son code.
+    const known = role === 'parent' ? (found.length ? null : inv.parent) : { name: inv.name }
+    setV((o) => ({ ...o, invite: '', name: (role === 'parent' ? known?.name : o.name || known.name) || o.name, phone: known?.phone || o.phone }))
   }
   async function addChild() {
     setErr('')
@@ -69,6 +73,8 @@ function Welcome() {
     }
   }
 
+  if (mode === 'signup') return <Signup onExit={() => go('login')} />
+
   if (mode === 'role') {
     return (
       <main className="lock">
@@ -85,6 +91,8 @@ function Welcome() {
     return (
       <main className="lock">
         <Logo /><h1>Cartable241</h1><p>La gestion de votre école, avec ou sans internet.</p>
+        <button className="pupil" type="button" onClick={() => go('signup')}><Icon name="camera" /><span className="grow"><b>Je suis élève</b><small>Je m'inscris dans ma classe avec ma photo</small></span><span className="chev">›</span></button>
+        <h2>Enseignants, direction et parents</h2>
         <form onSubmit={submit}>
           {saved ? <div className="kv"><span>Compte <b>{saved}</b></span><button type="button" className="red" onClick={() => setSaved('')}>Autre numéro</button></div>
             : <><label className="lbl" htmlFor="phone">Numéro de téléphone</label><input id="phone" className="field" type="tel" autoComplete="tel" placeholder="Ex : 077 12 34 56" value={v.phone} onChange={set('phone')} /></>}
@@ -118,10 +126,11 @@ function Welcome() {
         </>}
         {!invited && fields.map((f) => <FieldRow key={f.k} f={f} v={v} set={setV} />)}
         {(!invited || found.length > 0) && <>
+          {found[0]?.parent && <p className="hint">Informations données par l'école. Corrigez-les si besoin.</p>}
           <label className="lbl" htmlFor="name">Votre nom</label><input id="name" className="field" maxLength={60} autoComplete="name" value={v.name} onChange={set('name')} />
           <label className="lbl" htmlFor="phone">Votre numéro de téléphone</label><input id="phone" className="field" type="tel" autoComplete="tel" placeholder="Ex : 077 12 34 56" value={v.phone} onChange={set('phone')} />
-          <label className="lbl" htmlFor="code">Choisissez un code (6 chiffres)</label><Secret id="code" choose value={v.code} onChange={set('code')} />
-          <label className="lbl" htmlFor="confirm">Confirmez le code</label><Secret id="confirm" value={v.confirm} onChange={set('confirm')} />
+          <label className="lbl" htmlFor="code">Choisissez un code (6 chiffres)</label><Secret id="code" choose autoComplete="new-password" value={v.code} onChange={set('code')} />
+          <label className="lbl" htmlFor="confirm">Confirmez le code</label><Secret id="confirm" autoComplete="new-password" value={v.confirm} onChange={set('confirm')} />
         </>}
         <div className="err" role="alert">{err}</div>
         <button className="btn dark" disabled={busy}>{busy ? 'Un instant…' : invited && !found.length ? 'Vérifier le code' : 'Créer mon compte'}</button>
@@ -242,7 +251,7 @@ function Space({ s, toast }) {
   const back = () => setStack((x) => x.slice(0, -1))
   const Body = s.space === 'family' ? FamilySpace : SchoolSpace
   return (
-    <Body s={s} toast={toast} page={page}
+    <Body s={s} toast={toast} page={page} back={back}
       go={(view, params) => setStack((x) => [...x, { view, ...params }])}
       header={({ title, sub, items, badge }) => {
         const main = (x) => ['account', 'help'].includes(x.view) || items.some((it) => it.key === x.view)

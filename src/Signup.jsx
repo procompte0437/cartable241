@@ -1,0 +1,107 @@
+// Un élève s'inscrit lui-même : établissement, classe, photo, nom. Sans compte ni code.
+// Sans internet, l'inscription attend sur le téléphone et part toute seule.
+import { useEffect, useState } from 'react'
+import * as store from './store'
+import { Board, LevelBoard } from './Board.jsx'
+import { Icon } from './icons.jsx'
+import { Empty, Top } from './ui.jsx'
+
+const norm = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+
+export function Signup({ onExit }) {
+  const [school, setSchool] = useState(null)
+  const [level, setLevel] = useState(null)
+  const [cls, setCls] = useState(null)
+  const back = () => (cls ? setCls(null) : level ? setLevel(null) : school ? setSchool(null) : onExit())
+  const title = cls ? 'Je m\'inscris' : school ? 'Je choisis ma classe' : 'Je choisis mon établissement'
+  useEffect(() => { window.scrollTo(0, 0) }, [school, level, cls])
+  return <>
+    <Top title={title} sub={cls ? cls.name + ' · ' + school.name : school?.name} onBack={back} />
+    <main className="pad">
+      {!school ? <Schools onPick={setSchool} /> : !cls ? <Classes school={school} level={level} onLevel={setLevel} onClass={setCls} /> : <SignupForm school={school.id} cls={cls} onExit={onExit} />}
+    </main>
+  </>
+}
+
+/** Relit une liste ; hors ligne, garde la dernière reçue. */
+function useList(saved, load) {
+  const [list, setList] = useState(saved)
+  const [err, setErr] = useState('')
+  const [turn, setTurn] = useState(0)
+  useEffect(() => {
+    let on = true
+    load().then((l) => { if (on) { setList(l); setErr('') } }, (e) => { if (on) setErr(e.status ? e.message : 'Il faut internet la première fois.') })
+    return () => { on = false }
+  }, [turn]) // eslint-disable-line react/exhaustive-deps
+  return [list, err, () => { setErr(''); setTurn((n) => n + 1) }]
+}
+const Wait = ({ err, retry }) => (err ? <Empty>{err}<br /><button type="button" className="btn dark" style={{ marginTop: 12 }} onClick={retry}>Réessayer</button></Empty> : <Empty>Chargement…</Empty>)
+
+function Schools({ onPick }) {
+  const [list, err, retry] = useList(store.savedOpenSchools, store.loadOpenSchools)
+  const [q, setQ] = useState('')
+  if (!list) return <Wait err={err} retry={retry} />
+  if (!list.length) return <Empty>Aucun établissement n'est encore ouvert.</Empty>
+  const shown = list.filter((x) => norm(x.name + ' ' + x.city).includes(norm(q.trim())))
+  return <>
+    {list.length > 6 && <div className="bar"><div className="search"><Icon name="search" /><input className="field" type="search" aria-label="Chercher mon établissement" placeholder="Nom ou ville" value={q} onChange={(e) => setQ(e.target.value)} /></div></div>}
+    <div className="picks">{shown.map((x) => <button type="button" key={x.id} onClick={() => onPick(x)}><Icon name="classes" /><span className="grow"><b>{x.name}</b>{x.city && <small>{x.city}</small>}</span><span className="chev">›</span></button>)}</div>
+    {!shown.length && <Empty>Aucun établissement trouvé.</Empty>}
+  </>
+}
+
+function Classes({ school, level, onLevel, onClass }) {
+  const [list, err, retry] = useList(() => store.savedClasses(school.id), () => store.loadClasses(school.id))
+  if (!list) return <Wait err={err} retry={retry} />
+  if (!list.length) return <Empty>Cet établissement n'a pas encore de classe.</Empty>
+  return level ? <LevelBoard classes={list} level={level} onClass={onClass} /> : <Board classes={list} onLevel={onLevel} onClass={onClass} />
+}
+
+/** Photo, nom, envoyer. L'enseignant l'ouvre aussi depuis sa classe, pour un élève sans téléphone. */
+export function SignupForm({ school, cls, onExit }) {
+  const [v, setV] = useState({ last_name: '', first_name: '' })
+  const [photo, setPhoto] = useState(null) // { blob, url }
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const [done, setDone] = useState(null) // { name, url, sent }
+  useEffect(() => () => { if (photo) URL.revokeObjectURL(photo.url) }, [photo])
+  const set = (k) => (e) => setV((o) => ({ ...o, [k]: e.target.value }))
+  async function pick(e) {
+    const file = e.target.files[0]
+    e.target.value = ''
+    if (!file) return
+    setErr('')
+    try { const blob = await store.shrink(file); setPhoto({ blob, url: URL.createObjectURL(blob) }) } catch (x) { setErr(x.message) }
+  }
+  async function submit(e) {
+    e.preventDefault()
+    const last_name = v.last_name.trim()
+    const first_name = v.first_name.trim()
+    if (!photo) return setErr('Prends d\'abord ta photo.')
+    if (!/\p{L}/u.test(last_name) || !/\p{L}/u.test(first_name)) return setErr('Écris ton nom et ton prénom.')
+    setBusy(true)
+    setErr('')
+    try {
+      const sent = await store.signup({ school, class: cls.uid, last_name, first_name, photo: photo.blob })
+      setDone({ name: last_name + ' ' + first_name, sent })
+    } catch (x) { setErr(x.message) }
+    setBusy(false)
+  }
+  if (done) return <div className="selfie" role="status">
+    <span className="shotbox"><img src={photo.url} alt="" /></span>
+    <h2>{done.name}</h2>
+    <p>{done.sent ? <>Inscription envoyée en <b>{cls.name}</b>. Ton enseignant te voit dans sa liste.</> : <>Pas d'internet pour le moment. Ton inscription en <b>{cls.name}</b> est gardée sur ce téléphone et partira toute seule. Rouvre l'application quand tu as internet.</>}</p>
+    <button type="button" className="btn dark" onClick={() => { setDone(null); setPhoto(null); setV({ last_name: '', first_name: '' }) }}>Inscrire un autre élève</button>
+    <button type="button" className="btn out" onClick={onExit}>Terminer</button>
+  </div>
+  const input = (props) => <input type="file" accept="image/*" className="sr" onChange={pick} {...props} />
+  return <form className="selfie" onSubmit={submit}>
+    <label className="shotbox">{photo ? <img src={photo.url} alt="Ta photo" /> : <><Icon name="camera" /><b>Prendre ma photo</b></>}{input({ capture: 'user', 'aria-label': 'Prendre ma photo' })}</label>
+    <label className="linkbtn">{photo ? 'Choisir une autre image' : 'Choisir une image'}{input({})}</label>
+    <label className="lbl" htmlFor="last">Nom</label><input id="last" className="field" maxLength={60} autoComplete="off" autoCapitalize="words" value={v.last_name} onChange={set('last_name')} />
+    <label className="lbl" htmlFor="first">Prénom</label><input id="first" className="field" maxLength={60} autoComplete="off" autoCapitalize="words" value={v.first_name} onChange={set('first_name')} />
+    <div className="err" role="alert">{err}</div>
+    <button className="btn dark" disabled={busy}>{busy ? 'Envoi…' : 'Envoyer'}</button>
+    <p className="hint">Ta photo et ton nom sont vus par tes enseignants et la direction de l'école. <a href="/confidentialite.html" target="_blank" rel="noreferrer">En savoir plus</a></p>
+  </form>
+}

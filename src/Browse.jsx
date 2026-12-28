@@ -1,89 +1,33 @@
-// Les écrans simples, dans l'ordre du dessin : établissement → niveaux → classes → élèves → un élève.
+// Les écrans simples, dans l'ordre du dessin : établissement → niveaux → classes → un élève (la classe est dans ClassPage).
 // Tout le reste (réglages, listes, finances) est rangé dans « Administration ».
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import * as store from './store'
 import * as pdf from './pdf'
 import { average, general } from './calc'
-import { byLevel, levelOf } from './levels'
+import { levelOf } from './levels'
+import { Board, LevelBoard } from './Board.jsx'
 import { Icon } from './icons.jsx'
 import { CardPreview } from './Cards.jsx'
-import { Empty, PdfButton, Photo, Terms, Tiles, avg20, frDate, isoDay, mark, plural, shareText, termName } from './ui.jsx'
+import { Empty, FormSheet, PdfButton, Photo, Terms, Tiles, avg20, frDate, mark, plural, shareText, termName } from './ui.jsx'
 
 const { find, studentName, subjectOf, className, studentsOf } = store
-const count = (classes) => classes.reduce((n, c) => n + studentsOf(c.uid).length, 0)
-const norm = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 
-/** Accueil : l'établissement, puis ses niveaux. */
+const size = (c) => plural(studentsOf(c.uid).length, 'élève')
+
+/** Accueil : l'établissement, puis le damier de ses classes. */
 export function Home({ s, go, boss, school, setup, notes }) {
-  const levels = byLevel(s.data.classes)
-  const mine = !boss && !store.isCenseur() // un enseignant trouve ses classes dès le premier écran
   return <>
     <div className="schoolcard"><Icon name="classes" /><span><small>Établissement</small><b>{school.name}</b><small>{[school.city, 'Année ' + school.year].filter(Boolean).join(' · ')}</small></span></div>
     {notes}
     {setup}
-    {mine && levels.length > 0 ? <><h2>Mes classes</h2><ClassTiles classes={s.data.classes} go={go} /></> : levels.length === 0 ? !setup && <Empty>{boss ? 'Aucune classe pour le moment.' : 'La direction ne vous a pas encore donné de classe.'}</Empty> : <>
-      <h2>Choisissez un niveau</h2>
-      <Tiles label="Niveaux" items={levels.map(([l, classes]) => ({ key: l, title: l, sub: plural(classes.length, 'classe') + ' · ' + plural(count(classes), 'élève'), onClick: () => go('level', { level: l }) }))} />
-    </>}
+    {s.data.classes.length > 0 ? <Board classes={s.data.classes} sub={size} onLevel={(level) => go('level', { level })} onClass={(c) => go('class', { uid: c.uid })} />
+      : !setup && <Empty>{boss ? 'Aucune classe pour le moment.' : 'La direction ne vous a pas encore donné de classe.'}</Empty>}
   </>
 }
-
-const ClassTiles = ({ classes, go }) => <Tiles label="Classes" items={classes.map((c) => ({ key: c.uid, title: c.name, sub: plural(studentsOf(c.uid).length, 'élève'), onClick: () => go('class', { uid: c.uid }) }))} />
 
 export function LevelView({ s, go, level }) {
-  const classes = s.data.classes.filter((c) => levelOf(c) === level)
-  if (!classes.length) return <Empty>Aucune classe dans ce niveau.</Empty>
-  return <><h2 style={{ marginTop: 0 }}>Choisissez une classe</h2>
-    <ClassTiles classes={classes} go={go} /></>
-}
-
-/** Photos des élèves : un toucher ouvre la fiche, deux touchers marquent absent (ou l'annulent). */
-function Faces({ s, list, cls, go, roll, toast }) {
-  const wait = useRef(null) // { uid, timer } : premier toucher, en attente du second
-  const day = isoDay()
-  const slot = new Date().getHours() < 13 ? 'M' : 'A'
-  const today = new Map(s.data.absences.filter((a) => a.day === day && a.slot === slot).map((a) => [a.student_uid, a.kind]))
-  const open = (x) => go('student', { student: x.uid })
-  async function toggle(x) {
-    const uid = store.absenceUid(day, slot, x.uid)
-    if (today.get(x.uid) === 'absence') { await store.remove('absences', uid); return toast(studentName(x) + ' : présent.') }
-    await store.save('absences', { uid, student_uid: x.uid, class_uid: cls, day, slot, kind: 'absence' })
-    toast(studentName(x) + ' : absent ' + (slot === 'M' ? 'ce matin.' : 'cet après-midi.'))
-  }
-  function touch(x) {
-    if (!roll) return open(x)
-    const first = wait.current
-    if (first) { clearTimeout(first.timer); wait.current = null }
-    if (first?.uid === x.uid) return toggle(x)
-    wait.current = { uid: x.uid, timer: setTimeout(() => { wait.current = null; open(x) }, 350) }
-  }
-  return <div className="faces">{list.map((x) => {
-    const kind = today.get(x.uid)
-    return <button key={x.uid} type="button" className={kind || undefined} onClick={() => touch(x)}><Photo big hash={x.photo_hash} path={store.studentPhotoPath(x.uid)} name={studentName(x)} /><b>{x.last_name}</b><small>{x.first_name}</small>{kind && <i>{kind === 'retard' ? 'En retard' : 'Absent'}</i>}</button>
-  })}</div>
-}
-
-/** Une classe : ce qu'on y fait chaque jour, puis les élèves avec leur photo. */
-export function ClassHome({ s, go, boss, uid, toast }) {
-  const [q, setQ] = useState('')
-  const cls = find('classes', uid)
-  if (!cls) return <Empty>Cette classe n'est plus disponible.</Empty>
-  const list = studentsOf(uid)
-  const courses = s.data.courses.filter((c) => c.class_uid === uid)
-  const shown = list.filter((x) => norm(studentName(x) + ' ' + x.matricule).includes(norm(q.trim())))
-  const roll = boss || courses.length > 0
-  return <>
-    <Tiles small label="Actions" items={!roll ? [{ icon: 'key', title: 'Codes', onClick: () => go('codes', { cls: uid }) }] : [
-      { icon: 'roll', title: 'Appel', onClick: () => go('roll', { cls: uid }) }, { icon: 'grades', title: 'Notes', onClick: () => (courses.length === 1 ? go('course', { course: courses[0].uid }) : go('courses', { cls: uid })) },
-      { icon: 'notices', title: 'Devoirs', onClick: () => go('notices', { cls: uid }) }, { icon: 'program', title: 'Programme', onClick: () => go('programs', { cls: uid }) },
-      { icon: 'timetable', title: 'Horaires', onClick: () => go('timetable', { cls: uid }) }, ...(boss ? [{ icon: 'honor', title: 'Honneur', onClick: () => go('honor', { cls: uid }) }] : []),
-    ]} />
-    <h2>{plural(list.length, 'élève')}</h2>
-    {roll && list.length > 0 && <p className="hint">Touchez <b>deux fois</b> la photo d'un élève absent. Une seule fois ouvre sa fiche.</p>}
-    {list.length > 12 && <div className="bar"><div className="search"><Icon name="search" /><input className="field" type="search" aria-label="Chercher un élève" placeholder="Chercher un élève" value={q} onChange={(e) => setQ(e.target.value)} /></div></div>}
-    {shown.length === 0 ? <Empty>{q ? 'Aucun élève trouvé.' : 'Aucun élève dans cette classe.'}</Empty>
-      : <Faces s={s} list={shown} cls={uid} go={go} roll={roll} toast={toast} />}
-  </>
+  if (!s.data.classes.some((c) => levelOf(c) === level)) return <Empty>Aucune classe dans ce niveau.</Empty>
+  return <LevelBoard classes={s.data.classes} level={level} sub={size} onClass={(c) => go('class', { uid: c.uid })} />
 }
 
 const Face = ({ x }) => <div className="face"><Photo big hash={x.photo_hash} path={store.studentPhotoPath(x.uid)} name={studentName(x)} /><b>{studentName(x)}</b><small>{className(x.class_uid)}{x.matricule && ' · ' + x.matricule}</small></div>
@@ -101,6 +45,8 @@ function FamilyCodes({ x, school, toast }) {
 /** Un élève : sa photo, puis absences, notes, bulletin et carte. */
 export function StudentHome({ s, x, go, boss, school, toast }) {
   const [card, setCard] = useState(false)
+  const [edit, setEdit] = useState(false)
+  const graded = s.data.grades.some((g) => g.student_uid === x.uid)
   const abs = s.data.absences.filter((a) => a.student_uid === x.uid)
   const open = abs.filter((a) => !a.justified).length
   const reports = s.data.reports.filter((r) => r.student_uid === x.uid).length
@@ -117,6 +63,9 @@ export function StudentHome({ s, x, go, boss, school, toast }) {
       ...(boss ? [{ icon: 'reports', title: 'Bulletin', sub: reports ? plural(reports, 'bulletin') : 'Pas encore publié', onClick: to('studentreports') }, { icon: 'card', title: 'Carte', sub: 'Carte scolaire', onClick: () => setCard(true) }] : []),
     ]} />
     {boss && <button type="button" className="linkbtn" onClick={to('studentcfg')}>Modifier la fiche, la photo ou les codes</button>}
+    {!boss && x.self_signup && <button type="button" className="linkbtn" onClick={() => setEdit(true)}>Corriger le nom</button>}
+    {edit && <FormSheet title="Corriger le nom" text="Cet élève s'est inscrit lui-même." initial={{ last_name: x.last_name, first_name: x.first_name }} fields={[{ k: 'last_name', label: 'Nom', required: true, max: 60 }, { k: 'first_name', label: 'Prénom', max: 60 }]} onClose={() => setEdit(false)}
+      onSubmit={(v) => store.save('students', { uid: x.uid, last_name: v.last_name, first_name: v.first_name })} deleteLabel="Ce n'est pas un élève de la classe : retirer" onDelete={!graded && (() => store.remove('students', x.uid))} />}
     {card && <CardPreview people={[pdf.cardOf(school, x, className(x.class_uid))]} name={'Carte ' + studentName(x)} toast={toast} onClose={() => setCard(false)} />}
   </>
 }

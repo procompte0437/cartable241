@@ -27,6 +27,7 @@ const state = {
   seenAt: 0, // dernière lecture des messages
   photos: {},
   notice: null,
+  signups: [], // inscriptions d'élèves qui attendent internet, sans leur photo
   alertsOff: false, // notifications coupées sur le téléphone d'un parent
   sync: { running: false, pending: 0, error: '', online: navigator.onLine },
 }
@@ -95,9 +96,15 @@ export async function boot() {
   Object.assign(state, { token: token || null, account: account || null, clockOffset: clock || 0, family: family || [], seenAt: seen || 0 })
   pickSpace(space)
   if (state.token) await reload()
+  await readSignups()
   state.ready = true
   emit()
   if (state.token) startBackgroundSync()
+  // Sans compte aussi, une inscription en attente part dès que possible.
+  window.addEventListener('online', sendSignups)
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sendSignups() })
+  setInterval(sendSignups, 60000)
+  sendSignups()
 }
 
 /** Garde l'espace demandé s'il existe encore, sinon le premier disponible. */
@@ -175,6 +182,68 @@ export function schools() {
 }
 /** Une école vient d'être prise ou créée : la liste sera relue. */
 function forgetSchools() { schoolsAsked = false }
+
+// ---------------------------------------------------------------- inscription d'un élève par lui-même
+
+const readList = (key) => { try { return JSON.parse(localStorage.getItem(key)) } catch { return null } }
+const keepList = (key, list) => { try { localStorage.setItem(key, JSON.stringify(list)) } catch { /* sans importance */ } return list }
+const OPEN_KEY = 'cartable241.ouvertes'
+const CLASSES_KEY = 'cartable241.classes.'
+export const savedOpenSchools = () => readList(OPEN_KEY)
+/** Établissements où une direction est déjà installée, avec leur ville. */
+export async function loadOpenSchools() {
+  const [{ schools: all }, places] = await Promise.all([http('/places/schools'), loadPlaces()])
+  const cities = new Map(places.flatMap((p) => p.cities.map((c) => [c.id, c.name])))
+  return keepList(OPEN_KEY, all.filter((x) => x.taken).map((x) => ({ id: x.id, name: x.name, city: cities.get(x.cityId) || '' })))
+}
+export const savedClasses = (school) => readList(CLASSES_KEY + school)
+export const loadClasses = async (school) => keepList(CLASSES_KEY + school, (await http('/places/schools/' + school + '/classes')).classes)
+
+async function readSignups() {
+  state.signups = ((await db.meta.get('signups')) || []).map(({ photo: _p, ...x }) => x) // eslint-disable-line no-unused-vars
+}
+async function dropSignup(uid) {
+  await db.meta.set('signups', ((await db.meta.get('signups')) || []).filter((x) => x.uid !== uid))
+  await readSignups()
+  emit()
+}
+/** Gardée d'abord sur le téléphone, puis envoyée. Vrai si elle est partie, faux si elle attend internet. */
+export async function signup(row) {
+  const uid = newUid('e')
+  await signupRun // un envoi déjà commencé ne connaît pas encore celle-ci
+  await db.meta.set('signups', [...((await db.meta.get('signups')) || []), { ...row, uid }])
+  await readSignups()
+  emit()
+  const refused = await sendSignups(uid)
+  if (refused) throw new Error(refused)
+  return !state.signups.some((x) => x.uid === uid)
+}
+let signupRun = null
+/** Envoie tout ce qui attend. Renvoie le motif si l'inscription « mine » est refusée. */
+function sendSignups(mine) {
+  signupRun ||= (async () => {
+    let refused = null
+    let sent = false
+    for (const x of (await db.meta.get('signups')) || []) {
+      const body = new FormData()
+      for (const k of ['uid', 'class', 'last_name', 'first_name']) body.append(k, x[k])
+      body.append('photo', x.photo, 'photo.jpg')
+      try {
+        await http('/places/schools/' + x.school + '/students', { method: 'POST', body })
+        sent = true
+      } catch (e) {
+        if (e.status === 0) break
+        if (e.status !== 422) continue // serveur occupé : on garde et on réessaiera
+        if (x.uid === mine) refused = e.message
+        else state.notice = 'Inscription de ' + studentName(x) + ' refusée : ' + e.message
+      }
+      await dropSignup(x.uid)
+    }
+    if (sent) sync() // l'enseignant connecté sur ce téléphone voit l'élève arriver
+    return refused
+  })().finally(() => { signupRun = null })
+  return signupRun
+}
 
 export const checkInvite = (invite) => post('/invite', { invite })
 export async function register({ phone, name, code, confirm, invites, school }) {
@@ -373,12 +442,13 @@ async function readImage(file) {
   if (!bitmap) throw new Error('Image illisible.')
   return bitmap
 }
-async function shrink(file) {
+/** Photo carrée d'un élève, assez grande pour rester nette sur le téléphone de l'enseignant. */
+export async function shrink(file) {
   const bitmap = await readImage(file)
   const side = Math.min(bitmap.width, bitmap.height)
   const canvas = document.createElement('canvas')
-  canvas.width = canvas.height = 240
-  canvas.getContext('2d').drawImage(bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side, 0, 0, 240, 240)
+  canvas.width = canvas.height = 480
+  canvas.getContext('2d').drawImage(bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side, 0, 0, 480, 480)
   return new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.85))
 }
 export async function uploadPhoto(studentUid, file) {

@@ -95,10 +95,15 @@ export async function put(store, value, key) {
   return done(tx)
 }
 
+/** Tout sauf les inscriptions d'élèves en attente : elles n'appartiennent à aucun compte. */
 export async function clearAll() {
   const db = await open()
   const tx = db.transaction(STORES, 'readwrite')
-  for (const s of STORES) tx.objectStore(s).clear()
+  const req = tx.objectStore('meta').get('signups')
+  req.onsuccess = () => {
+    for (const s of STORES) tx.objectStore(s).clear()
+    if (req.result?.length) tx.objectStore('meta').put(req.result, 'signups')
+  }
   return done(tx)
 }
 

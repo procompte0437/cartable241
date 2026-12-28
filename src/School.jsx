@@ -12,7 +12,9 @@ import { TimetableView } from './Timetable.jsx'
 import { YearView } from './Year.jsx'
 import { NoticeCard } from './Notice.jsx'
 import { Panel, Pick, Table } from './Table.jsx'
-import { ClassHome, Home, LevelView, StudentHome, StudentMarks, StudentReports } from './Browse.jsx'
+import { ClassHome } from './ClassPage.jsx'
+import { SignupForm } from './Signup.jsx'
+import { Home, LevelView, StudentHome, StudentMarks, StudentReports } from './Browse.jsx'
 import { ProgramView, Programs } from './Program.jsx'
 import { Honors } from './Honors.jsx'
 import { ParentsTab } from './ParentsTab.jsx'
@@ -21,7 +23,7 @@ import { importStudents, parentFields, saveStudent, siblingsOf } from './parents
 
 const { find, studentName, subjectOf, className, studentsOf, save } = store
 
-export default function SchoolSpace({ s, page, go, header, account, toast }) {
+export default function SchoolSpace({ s, page, go, back, header, account, toast }) {
   const boss = store.isDirection()
   const censeur = store.isCenseur()
   const teaches = boss || !censeur || s.data.courses.length > 0 // un censeur peut aussi avoir des cours
@@ -29,7 +31,7 @@ export default function SchoolSpace({ s, page, go, header, account, toast }) {
   const toJustify = s.data.absences.filter((a) => a.parent_reason && !a.justified).length
   // Menu court : le quotidien ici, tout le reste dans « Administration ».
   const items = [
-    { key: 'home', icon: 'home', label: 'Accueil' }, ...(teaches ? [{ key: 'roll', icon: 'roll', label: 'Appel' }] : []), ...(censeur ? [{ key: 'codes', icon: 'key', label: 'Codes des classes' }] : []), { key: 'notices', icon: 'notices', label: 'Devoirs et messages' },
+    { key: 'home', icon: 'home', label: 'Accueil' }, ...(censeur ? [{ key: 'codes', icon: 'key', label: 'Codes des classes' }] : []), { key: 'notices', icon: 'notices', label: 'Devoirs et messages' },
     ...(boss ? [{ key: 'admin', icon: 'settings', label: 'Administration', badge: toJustify }] : teaches ? [{ key: 'timetable', icon: 'timetable', label: 'Emploi du temps' }] : []),
   ]
   const course = page.course && find('courses', page.course)
@@ -41,6 +43,7 @@ export default function SchoolSpace({ s, page, go, header, account, toast }) {
     home: ['Accueil', store.getState().account.name, () => <Home {...p} notes={<Notes {...p} toJustify={toJustify} />} setup={boss && <Setup {...p} />} />],
     level: [page.level, school.name, () => <LevelView {...p} level={page.level} />],
     class: [className(page.uid), plural(studentsOf(page.uid).length, 'élève'), () => <ClassHome {...p} uid={page.uid} />],
+    signup: ['Inscrire un élève', className(page.cls), () => find('classes', page.cls) && <SignupForm school={school.id} cls={find('classes', page.cls)} onExit={back} />],
     student: [studentName(student), student && className(student.class_uid), () => ofStudent(StudentHome)],
     studentabs: ['Absences', studentName(student), () => <AbsenceTable rows={s.data.absences.filter((a) => a.student_uid === page.student)} boss={boss} hideName />],
     studentmarks: ['Notes', studentName(student), () => ofStudent(StudentMarks)],
