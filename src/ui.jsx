@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import * as store from './store'
 import { Icon } from './icons.jsx'
+import { BackCloses, closeTop, useBackClose } from './back.jsx'
 
 const p2 = (n) => String(n).padStart(2, '0')
 export const isoDay = (d = new Date()) => d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate())
@@ -19,25 +20,6 @@ export const termName = (t, terms) => (t === 1 ? '1er' : t + 'e') + (terms === 2
 export const SLOTS = [['M', 'Matin'], ['A', 'Après-midi'], ...Array.from({ length: 11 }, (_, i) => [p2(i + 7), (i + 7) + ' h'])]
 export const slotName = (s) => Object.fromEntries(SLOTS)[s] || s
 
-// ------------------------------------------------------------------ bouton retour Android
-
-const openSheets = []
-export function handleBack() {
-  document.activeElement?.blur?.() // enregistre la note en cours de saisie
-  if (openSheets.length) { openSheets[openSheets.length - 1].current(); return true }
-  const back = document.querySelector('button.back')
-  if (back) { back.click(); return true }
-  return false
-}
-export function useBackClose(onClose) {
-  const ref = useRef(onClose)
-  useEffect(() => { ref.current = onClose })
-  useEffect(() => {
-    openSheets.push(ref)
-    return () => { const i = openSheets.indexOf(ref); if (i >= 0) openSheets.splice(i, 1) }
-  }, [])
-}
-
 // ------------------------------------------------------------------ fenêtres et formulaires
 
 export function Sheet({ title, large, onClose, children }) {
@@ -46,7 +28,7 @@ export function Sheet({ title, large, onClose, children }) {
   // clavier, la fenêtre bouge et le clic peut tomber à côté.
   const down = useRef(false)
   useEffect(() => {
-    const esc = (e) => { if (e.key === 'Escape') { e.stopImmediatePropagation(); openSheets[openSheets.length - 1]?.current() } }
+    const esc = (e) => { if (e.key === 'Escape') { e.stopImmediatePropagation(); closeTop() } }
     window.addEventListener('keydown', esc)
     return () => window.removeEventListener('keydown', esc)
   }, [])
@@ -335,9 +317,6 @@ export function Top({ title, sub, onBack, onMenu, badge, children }) {
   )
 }
 
-/** Sur téléphone, le bouton retour d'Android ferme le menu. */
-function BackCloses({ onHide }) { useBackClose(onHide); return null }
-
 export function SideNav({ s, items, current, docked, onPick, onHide }) {
   const picked = docked ? () => {} : onHide
   useEffect(() => {
@@ -349,7 +328,7 @@ export function SideNav({ s, items, current, docked, onPick, onHide }) {
   const label = (x) => (x.key === 'family' ? (x.role === 'student' ? 'Mon espace élève' : 'Mes enfants') : x.school.name)
   return (
     <div className={docked ? 'sidenav-dock' : 'sidenav-ov'} onClick={(e) => { if (!docked && e.target === e.currentTarget) onHide() }}>
-      {!docked && <BackCloses onHide={onHide} />}
+      {!docked && <BackCloses onBack={onHide} />}
       <nav className="sidenav" aria-label="Menu">
         <div className="dh"><img src="/icon192.png" alt="" /><div><b>Cartable241</b><small>{s.account?.name}</small></div>
           <button type="button" className="navhide" onClick={onHide} aria-label="Masquer le menu" title="Masquer le menu">«</button></div>

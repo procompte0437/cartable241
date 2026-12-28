@@ -1,10 +1,11 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { App as NativeApp } from '@capacitor/app'
 import * as store from './store'
-import { FieldRow, FormSheet, Invited, JoinSheet, Secret, SideNav, SyncDot, Top, handleBack, schoolFields, schoolValues, usePlaces, useSideNav } from './ui.jsx'
+import { FieldRow, FormSheet, Invited, JoinSheet, Secret, SideNav, SyncDot, Top, schoolFields, schoolValues, usePlaces, useSideNav } from './ui.jsx'
 import SchoolSpace from './School.jsx'
 import FamilySpace from './Family.jsx'
 import { Signup } from './Signup.jsx'
+import { BackCloses, PAGE, STEP, handleBack, useBackClose, watchBrowserBack } from './back.jsx'
 
 function useStore() {
   useSyncExternalStore(store.subscribe, store.snapshot)
@@ -33,6 +34,9 @@ function Welcome() {
   const [busy, setBusy] = useState(false)
   const set = (k) => (e) => setV((o) => ({ ...o, [k]: typeof e === 'string' ? e : e.target.value }))
   const go = (m) => { setMode(m); setErr(''); setFound([]); setV((o) => ({ ...o, code: '', confirm: '', invite: '' })) }
+
+  useBackClose(() => go('home'), mode !== 'home', STEP)
+  useBackClose(() => go('role'), mode === 'form', STEP)
 
   async function check() {
     const code = v.invite.replace(/[^A-Za-z0-9]/g, '').toUpperCase()
@@ -228,7 +232,7 @@ export default function App() {
   const [toastMsg, toast] = useState('')
   useEffect(() => { store.boot() }, [])
   useEffect(() => {
-    if (!store.isNative()) return
+    if (!store.isNative()) return watchBrowserBack()
     const sub = NativeApp.addListener('backButton', () => { if (!handleBack()) NativeApp.minimizeApp() })
     return () => { sub.then((h) => h.remove()) }
   }, [])
@@ -254,12 +258,16 @@ function Space({ s, toast }) {
   const [stack, setStack] = useState([{ view: 'home' }])
   const nav = useSideNav()
   const page = stack[stack.length - 1]
-  useEffect(() => { window.scrollTo(0, 0) }, [stack])
-  const back = () => setStack((x) => x.slice(0, -1))
+  useEffect(() => { window.scrollTo(0, page.y || 0) }, [stack]) // eslint-disable-line react/exhaustive-deps
+  const back = () => setStack((x) => (x.length > 1 ? x.slice(0, -1) : x))
   const Body = s.space === 'family' ? FamilySpace : SchoolSpace
-  return (
-    <Body s={s} toast={toast} page={page} back={back}
-      go={(view, params) => setStack((x) => [...x, { view, ...params }])}
+  const go = (view, params) => {
+    const y = window.scrollY // au retour, on retrouve la liste où on l'avait laissée
+    setStack((x) => [...x.slice(0, -1), { ...x[x.length - 1], y }, { view, ...params }])
+  }
+  return <>
+    {stack.slice(1).map((_, i) => <BackCloses key={i} onBack={back} level={PAGE} />)}
+    <Body s={s} toast={toast} page={page} back={back} go={go}
       header={({ title, sub, items, badge }) => {
         const main = (x) => ['account', 'help'].includes(x.view) || items.some((it) => it.key === x.view)
         const deep = nav.docked ? !main(page) : stack.length > 1 // sur ordinateur, le menu suffit pour les pages principales
@@ -270,5 +278,5 @@ function Space({ s, toast }) {
         </>
       }}
       account={<AccountView s={s} toast={toast} />} />
-  )
+  </>
 }

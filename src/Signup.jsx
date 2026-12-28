@@ -5,6 +5,7 @@ import * as store from './store'
 import { Board } from './Board.jsx'
 import { Icon } from './icons.jsx'
 import { Empty, Top } from './ui.jsx'
+import { STEP, useBackClose } from './back.jsx'
 
 const norm = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 
@@ -12,6 +13,8 @@ export function Signup({ onExit }) {
   const [school, setSchool] = useState(null)
   const [cls, setCls] = useState(null)
   const back = () => (cls ? setCls(null) : school ? setSchool(null) : onExit())
+  useBackClose(() => setSchool(null), !!school, STEP)
+  useBackClose(() => setCls(null), !!cls, STEP)
   const title = cls ? 'Je m\'inscris' : school ? 'Je choisis ma classe' : 'Je choisis mon établissement'
   useEffect(() => { window.scrollTo(0, 0) }, [school, cls])
   return <>

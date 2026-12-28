@@ -7,6 +7,7 @@ import { readFile, templateFile } from './listFile'
 import { COLUMNS, planImport, readList, readText } from './studentList'
 import { Pick, Table } from './Table.jsx'
 import { frDate, plural } from './ui.jsx'
+import { STEP, useBackClose } from './back.jsx'
 
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 const template = () => deliver('Modele_liste_des_eleves.xlsx', templateFile(), XLSX, 'Enregistrer ou envoyer le modèle')
@@ -18,6 +19,9 @@ export function ImportView({ s, go, cls, toast }) {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const plan = useMemo(() => list && planImport(list.rows, s.data, fallback || null, store.newUid), [list, s.data, fallback])
+
+  useBackClose(() => setPaste(null), paste !== null, STEP)
+  useBackClose(() => { setList(null); setErr('') }, !!list, STEP)
 
   async function run(fn) {
     setErr('')
