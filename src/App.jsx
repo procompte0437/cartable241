@@ -2,7 +2,6 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { App as NativeApp } from '@capacitor/app'
 import * as store from './store'
 import { FieldRow, FormSheet, Invited, JoinSheet, Secret, SideNav, SyncDot, Top, handleBack, schoolFields, schoolValues, usePlaces, useSideNav } from './ui.jsx'
-import { Icon } from './icons.jsx'
 import SchoolSpace from './School.jsx'
 import FamilySpace from './Family.jsx'
 import { Signup } from './Signup.jsx'
@@ -24,7 +23,7 @@ const ROLES = [
 ]
 
 function Welcome() {
-  const [mode, setMode] = useState('login') // login | role | form | signup
+  const [mode, setMode] = useState('home') // home | signup | login | role | form
   const [role, setRole] = useState(null)
   const [saved, setSaved] = useState(store.knownPhone)
   const [v, setV] = useState({ phone: '', name: '', code: '', confirm: '', invite: '', school: '', school_id: '', city: '', province_id: '', city_id: '' })
@@ -73,7 +72,18 @@ function Welcome() {
     }
   }
 
-  if (mode === 'signup') return <Signup onExit={() => go('login')} />
+  if (mode === 'signup') return <Signup onExit={() => go('home')} />
+
+  if (mode === 'home') {
+    return (
+      <main className="lock start">
+        <Logo /><h1>Cartable241</h1>
+        <button className="btn yellow" type="button" onClick={() => go('signup')}>Je suis élève</button>
+        <button className="btn dark" type="button" onClick={() => go('login')}>Se connecter</button>
+        <button className="linkbtn" type="button" onClick={() => go('role')}>Créer un compte</button>
+      </main>
+    )
+  }
 
   if (mode === 'role') {
     return (
@@ -90,9 +100,7 @@ function Welcome() {
   if (mode === 'login') {
     return (
       <main className="lock">
-        <Logo /><h1>Cartable241</h1><p>La gestion de votre école, avec ou sans internet.</p>
-        <button className="pupil" type="button" onClick={() => go('signup')}><Icon name="camera" /><span className="grow"><b>Je suis élève</b><small>Je m'inscris dans ma classe avec ma photo</small></span><span className="chev">›</span></button>
-        <h2>Enseignants, direction et parents</h2>
+        <Logo /><h1>Se connecter</h1>
         <form onSubmit={submit}>
           {saved ? <div className="kv"><span>Compte <b>{saved}</b></span><button type="button" className="red" onClick={() => setSaved('')}>Autre numéro</button></div>
             : <><label className="lbl" htmlFor="phone">Numéro de téléphone</label><input id="phone" className="field" type="tel" autoComplete="tel" placeholder="Ex : 077 12 34 56" value={v.phone} onChange={set('phone')} /></>}
@@ -101,8 +109,7 @@ function Welcome() {
           <div className="err" role="alert">{err}</div>
           <button className="btn dark" disabled={busy}>{busy ? 'Connexion…' : 'Se connecter'}</button>
         </form>
-        <button className="btn out" type="button" onClick={() => go('role')}>Créer mon compte</button>
-        <p className="hint">La première connexion demande internet. Ensuite, l'application s'ouvre même hors ligne.</p>
+        <button className="btn out" type="button" onClick={() => go('home')}>Retour</button>
       </main>
     )
   }

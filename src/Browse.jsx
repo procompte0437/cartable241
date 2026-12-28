@@ -1,11 +1,10 @@
-// Les écrans simples, dans l'ordre du dessin : établissement → niveaux → classes → un élève (la classe est dans ClassPage).
+// Les écrans simples, dans l'ordre du dessin : établissement → classes → un élève (la classe est dans ClassPage).
 // Tout le reste (réglages, listes, finances) est rangé dans « Administration ».
 import { useState } from 'react'
 import * as store from './store'
 import * as pdf from './pdf'
 import { average, general } from './calc'
-import { levelOf } from './levels'
-import { Board, LevelBoard } from './Board.jsx'
+import { Board } from './Board.jsx'
 import { Icon } from './icons.jsx'
 import { CardPreview } from './Cards.jsx'
 import { Empty, FormSheet, PdfButton, Photo, Terms, Tiles, avg20, frDate, mark, plural, shareText, termName } from './ui.jsx'
@@ -20,14 +19,9 @@ export function Home({ s, go, boss, school, setup, notes }) {
     <div className="schoolcard"><Icon name="classes" /><span><small>Établissement</small><b>{school.name}</b><small>{[school.city, 'Année ' + school.year].filter(Boolean).join(' · ')}</small></span></div>
     {notes}
     {setup}
-    {s.data.classes.length > 0 ? <Board classes={s.data.classes} sub={size} onLevel={(level) => go('level', { level })} onClass={(c) => go('class', { uid: c.uid })} />
+    {s.data.classes.length > 0 ? <Board classes={s.data.classes} sub={size} onClass={(c) => go('class', { uid: c.uid })} />
       : !setup && <Empty>{boss ? 'Aucune classe pour le moment.' : 'La direction ne vous a pas encore donné de classe.'}</Empty>}
   </>
-}
-
-export function LevelView({ s, go, level }) {
-  if (!s.data.classes.some((c) => levelOf(c) === level)) return <Empty>Aucune classe dans ce niveau.</Empty>
-  return <LevelBoard classes={s.data.classes} level={level} sub={size} onClass={(c) => go('class', { uid: c.uid })} />
 }
 
 const Face = ({ x }) => <div className="face"><Photo big hash={x.photo_hash} path={store.studentPhotoPath(x.uid)} name={studentName(x)} /><b>{studentName(x)}</b><small>{className(x.class_uid)}{x.matricule && ' · ' + x.matricule}</small></div>

@@ -28,12 +28,6 @@ export function byLevel(classes) {
   return [...map].sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b, 'fr', { numeric: true }))
 }
 
-const LOOKS = {
-  '6e': ['#2563EB', 'Sixième'], '5e': ['#0E7490', 'Cinquième'], '4e': ['#047857', 'Quatrième'], '3e': ['#4D7C0F', 'Troisième'], '2nde': ['#B45309', 'Seconde'], '1re': ['#C2410C', 'Première'], Tle: ['#DC2626', 'Terminale'],
-}
-const COLORS = Object.values(LOOKS).map(([c]) => c)
-/** Couleur d'un niveau, toujours la même, et son nom en toutes lettres pour le secondaire. */
-export function levelLook(level) {
-  const [color, long] = LOOKS[level] || [COLORS[Math.max(0, LEVELS.indexOf(level)) % COLORS.length], '']
-  return { color, long }
-}
+const COLORS = ['#2563EB', '#0E7490', '#047857', '#4D7C0F', '#B45309', '#C2410C', '#DC2626']
+/** Couleur d'un niveau, toujours la même : bleu en 6e, jusqu'au rouge en Terminale. */
+export const levelColor = (level) => COLORS[(Math.max(0, LEVELS.indexOf(level)) + COLORS.length * 3 - LEVELS.indexOf('6e')) % COLORS.length]

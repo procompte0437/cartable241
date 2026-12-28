@@ -2,6 +2,7 @@
 // Tout est fabriqué sur le téléphone. Sur Android le PDF est proposé au partage
 // (WhatsApp, Drive, impression…), dans un navigateur il est téléchargé.
 import * as store from './store'
+import { deliver } from './files'
 import { METHODS, money } from './money'
 import { avg20, frDate, isoDay, mark, termName } from './ui.jsx'
 import { honorOf } from './honor'
@@ -23,13 +24,7 @@ async function open(orientation = 'portrait') {
 async function finish(doc, name) {
   const file = slug(name) + '.pdf'
   if (!store.isNative()) return doc.save(file)
-  const [{ Filesystem, Directory }, { Share }] = await Promise.all([import('@capacitor/filesystem'), import('@capacitor/share')])
-  const saved = await Filesystem.writeFile({ path: file, data: doc.output('datauristring').split(',')[1], directory: Directory.Cache })
-  try {
-    await Share.share({ title: file, files: [saved.uri], dialogTitle: 'Enregistrer ou envoyer le PDF' })
-  } catch (e) {
-    if (!/cancel/i.test(String(e?.message || e))) throw e
-  }
+  await deliver(file, doc.output('datauristring').split(',')[1], 'application/pdf', 'Enregistrer ou envoyer le PDF')
 }
 
 function font(doc, size, { bold, color = DARK } = {}) {

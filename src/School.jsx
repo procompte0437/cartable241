@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import * as store from './store'
 import * as pdf from './pdf'
-import { average, mean, parseMark, parseStudents } from './calc'
+import { average, mean, parseMark } from './calc'
 import { Confirm, Empty, FormSheet, PdfButton, Photo, SLOTS, Seg, Terms, Tiles, avg20, dayLabel, frDate, isoDay, mark, placeFields, plural, shareText, slotName, termName, usePlaces } from './ui.jsx'
 import { FeesPanel, FeesView, PaymentTable, PaymentsView, StudentFees, UnpaidView } from './Fees.jsx'
 import { Icon } from './icons.jsx'
@@ -14,12 +14,12 @@ import { NoticeCard } from './Notice.jsx'
 import { Panel, Pick, Table } from './Table.jsx'
 import { ClassHome } from './ClassPage.jsx'
 import { SignupForm } from './Signup.jsx'
-import { Home, LevelView, StudentHome, StudentMarks, StudentReports } from './Browse.jsx'
+import { Home, StudentHome, StudentMarks, StudentReports } from './Browse.jsx'
 import { ProgramView, Programs } from './Program.jsx'
 import { Honors } from './Honors.jsx'
 import { ParentsTab } from './ParentsTab.jsx'
-import { LEVELS, levelOf } from './levels'
-import { importStudents, parentFields, saveStudent, siblingsOf } from './parents'
+import { ImportView } from './ImportView.jsx'
+import { parentFields, saveStudent, siblingsOf } from './parents'
 
 const { find, studentName, subjectOf, className, studentsOf, save } = store
 
@@ -41,7 +41,6 @@ export default function SchoolSpace({ s, page, go, back, header, account, toast 
   const ofStudent = (View) => (student ? <View {...p} x={student} /> : <Empty>Cet élève n'est plus dans l'école.</Empty>)
   const views = {
     home: ['Accueil', store.getState().account.name, () => <Home {...p} notes={<Notes {...p} toJustify={toJustify} />} setup={boss && <Setup {...p} />} />],
-    level: [page.level, school.name, () => <LevelView {...p} level={page.level} />],
     class: [className(page.uid), plural(studentsOf(page.uid).length, 'élève'), () => <ClassHome {...p} uid={page.uid} />],
     signup: ['Inscrire un élève', className(page.cls), () => find('classes', page.cls) && <SignupForm school={school.id} cls={find('classes', page.cls)} onExit={back} />],
     student: [studentName(student), student && className(student.class_uid), () => ofStudent(StudentHome)],
@@ -60,6 +59,7 @@ export default function SchoolSpace({ s, page, go, back, header, account, toast 
     ...((boss || censeur) && { codes: ['Codes des classes', page.cls ? className(page.cls) : school.name, () => <Codes {...p} cls={page.cls} />] }),
     ...(boss && { // l'administration de l'école ne regarde que la direction
       admin: ['Administration', school.name, () => <Admin {...p} toJustify={toJustify} />], dash: ['Tableau de bord', school.year, () => <Dashboard {...p} />],
+      import: ['Importer des élèves', page.cls ? className(page.cls) : school.name, () => <ImportView {...p} cls={page.cls} />],
       students: ['Élèves', school.name, () => <Students {...p} />], studentcfg: [studentName(student), 'Fiche de l\'élève', () => ofStudent(StudentView)],
       studentreports: ['Bulletins', studentName(student), () => ofStudent(StudentReports)],
       classes: ['Classes', school.name, () => <Classes {...p} />], classcfg: [className(page.uid), 'Réglages de la classe', () => <ClassView {...p} uid={page.uid} />],
@@ -119,7 +119,7 @@ function Setup({ s, go }) {
 
 function Admin({ go, toJustify }) {
   const parts = [
-    ['L\'école', [['students', 'students', 'Élèves'], ['classes', 'classes', 'Classes'], ['subjects', 'subjects', 'Matières'], ['staff', 'staff', 'Personnel'], ['codes', 'key', 'Codes'], ['timetable', 'timetable', 'Emploi du temps'], ['settings', 'settings', 'Paramètres']]],
+    ['L\'école', [['students', 'students', 'Élèves'], ['import', 'program', 'Importer des élèves'], ['classes', 'classes', 'Classes'], ['subjects', 'subjects', 'Matières'], ['staff', 'staff', 'Personnel'], ['codes', 'key', 'Codes'], ['timetable', 'timetable', 'Emploi du temps'], ['settings', 'settings', 'Paramètres']]],
     ['Résultats et suivi', [['reports', 'reports', 'Bulletins'], ['honor', 'honor', 'Tableau d\'honneur'], ['absences', 'absences', 'Absences', toJustify], ['courses', 'grades', 'Toutes les notes'], ['dash', 'home', 'Tableau de bord'], ['year', 'year', 'Passage d\'année']]],
     ['Finances', [['fees', 'fees', 'Frais'], ['payments', 'payments', 'Paiements'], ['unpaid', 'alert', 'Impayés']]],
   ]
@@ -208,10 +208,10 @@ function Students({ s, go, boss }) {
   const rows = s.data.students.filter((x) => !cls || (cls === 'none' ? !find('classes', x.class_uid) : x.class_uid === cls))
   const ready = s.data.classes.length > 0
   return <>
-    {boss && !ready && <div className="found" style={{ marginTop: 0 }}>Créez d'abord une classe pour pouvoir inscrire des élèves. <button type="button" className="rowlink" style={{ textDecoration: 'underline' }} onClick={() => go('classes')}>Créer une classe</button></div>}
+    {boss && !ready && <div className="found" style={{ marginTop: 0 }}>Créez d'abord une classe pour inscrire un élève, ou importez une liste : ses classes seront créées. <button type="button" className="rowlink" style={{ textDecoration: 'underline' }} onClick={() => go('classes')}>Créer une classe</button></div>}
     <Table label="Élèves" rows={rows} cols={studentCols(s, boss, true)} search={studentText} placeholder="Nom, matricule ou classe" unit={['élève']} onOpen={(x) => go('studentcfg', { student: x.uid })}
       tools={<Pick label="Classe" value={cls} onChange={setCls} options={[...classOptions(s, 'Toutes les classes'), ...(lost ? [['none', 'Sans classe']] : [])]} />}
-      action={boss && <Add disabled={!ready} onClick={() => setAdd(true)}>Nouvel élève</Add>} empty="Aucun élève inscrit." />
+      action={boss && <><button className="btn out" type="button" onClick={() => go('import')}>Importer des élèves</button><Add disabled={!ready} onClick={() => setAdd(true)}>Nouvel élève</Add></>} empty="Aucun élève inscrit." />
     {add && <FormSheet title="Nouvel élève" initial={{ class_uid: find('classes', cls) ? cls : '' }} submit="Inscrire" onClose={() => setAdd(false)} onSubmit={(v) => saveStudent({ ...v, uid: store.newUid('e') })}
       fields={[...STUDENT_FIELDS, { k: 'class_uid', label: 'Classe', options: classOptions(s), empty: 'Choisir…', required: true }, ...parentFields()]} />}
   </>
@@ -226,11 +226,11 @@ function Classes({ s, go }) {
       cols={[{ label: 'Classe', cell: (c) => c.name, sort: (c) => c.name }, { label: 'Effectif', num: true, cell: (c) => c.n, sort: (c) => c.n }, { label: 'Filles', num: true, opt: true, cell: (c) => c.f, sort: (c) => c.f },
         { label: 'Garçons', num: true, opt: true, cell: (c) => c.m, sort: (c) => c.m }, { label: 'Matières', num: true, cell: (c) => c.k, sort: (c) => c.k }]} />
     {add && <FormSheet title="Nouvelle classe" fields={CLASS_FIELDS} submit="Créer" onClose={() => setAdd(false)}
-      onSubmit={(v) => save('classes', { uid: store.newUid('k'), name: v.name, level: v.level || null, position: Math.max(0, ...s.data.classes.map((c) => c.position)) + 1 })} />}
+      onSubmit={(v) => save('classes', { uid: store.newUid('k'), name: v.name, level: null, position: Math.max(0, ...s.data.classes.map((c) => c.position)) + 1 })} />}
   </>
 }
 
-const CLASS_FIELDS = [{ k: 'name', label: 'Nom de la classe', required: true, max: 40, placeholder: 'Ex : 4e C' }, { k: 'level', label: 'Niveau', empty: (v) => (v.name ? 'Trouvé d\'après le nom : ' + levelOf({ name: v.name }) : 'Trouvé d\'après le nom'), options: LEVELS.map((l) => [l, l]) }]
+const CLASS_FIELDS = [{ k: 'name', label: 'Nom de la classe', required: true, max: 40, placeholder: 'Ex : 4e C' }]
 
 const STUDENT_FIELDS = [
   { k: 'last_name', label: 'Nom', required: true, max: 60 }, { k: 'first_name', label: 'Prénom', max: 60 },
@@ -251,7 +251,7 @@ function ClassView({ s, go, uid, toast, school }) {
     <Seg label="Classe" value={tab} onChange={setTab} options={[['students', 'Élèves'], ['parents', 'Parents'], ['courses', 'Matières'], ['docs', 'Documents']]} />
     {tab === 'students' && <>
       <Table label="Élèves de la classe" rows={list} cols={studentCols(s, true, false)} search={studentText} placeholder="Nom ou matricule" unit={['élève']} onOpen={(x) => go('studentcfg', { student: x.uid })} empty="Aucun élève dans cette classe."
-        action={<><button className="btn out" type="button" onClick={() => setModal('paste')}>Coller une liste</button><Add onClick={() => setModal('add')}>Élève</Add></>} />
+        action={<><button className="btn out" type="button" onClick={() => go('import', { cls: uid })}>Importer des élèves</button><Add onClick={() => setModal('add')}>Élève</Add></>} />
       <button className="linkbtn" type="button" onClick={() => setModal('rename')}>Modifier la classe</button>
     </>}
     {tab === 'parents' && <ParentsTab uid={uid} go={go} school={school} toast={toast} />}
@@ -266,17 +266,7 @@ function ClassView({ s, go, uid, toast, school }) {
 
     {modal === 'cards' && <CardPreview people={list.map((x) => pdf.cardOf(school, x, cls.name))} name={'Cartes ' + cls.name} toast={toast} onClose={close} />}
     {modal === 'add' && <FormSheet title="Nouvel élève" fields={[...STUDENT_FIELDS, ...parentFields()]} submit="Inscrire" onClose={close} onSubmit={(v) => saveStudent({ ...v, uid: store.newUid('e'), class_uid: uid })} />}
-    {modal === 'paste' && <FormSheet title="Coller une liste" submit="Inscrire" onClose={close} text="Un élève par ligne, copié depuis Excel ou séparé par des points-virgules : Nom ; Prénom ; Sexe (F ou M) ; Naissance ; Matricule ; Téléphone du parent ; Nom du parent. Seul le nom est obligatoire. Le même numéro relie les frères et sœurs."
-      fields={[{ k: 'list', label: 'Élèves', type: 'area', required: true, placeholder: 'Mba ; Aïcha ; F ; 12/03/2014 ; 26-001 ; 077 12 34 56 ; Mme Mba' }]}
-      onSubmit={async (v) => {
-        const rows = parseStudents(v.list)
-        if (!rows.length) throw new Error('Aucun nom trouvé dans cette liste.')
-        const { added, completed } = await importStudents(rows, uid)
-        if (!added && !completed) throw new Error('Ces élèves sont déjà dans la classe.')
-        const skipped = rows.length - added - completed
-        toast([added && plural(added, 'élève inscrit', 'élèves inscrits'), completed && plural(completed, 'parent ajouté', 'parents ajoutés'), skipped && skipped + ' déjà présent(s)'].filter(Boolean).join(', ') + '.')
-      }} />}
-    {modal === 'rename' && <FormSheet title="Modifier la classe" initial={{ name: cls.name, level: cls.level }} fields={CLASS_FIELDS} onClose={close} onSubmit={(v) => save('classes', { uid, name: v.name, level: v.level || null })}
+    {modal === 'rename' && <FormSheet title="Modifier la classe" initial={{ name: cls.name }} fields={CLASS_FIELDS} onClose={close} onSubmit={(v) => save('classes', { uid, name: v.name, level: v.name === cls.name ? cls.level : null })}
       onDelete={async () => { if (list.length || courses.length || s.data.fees.some((f) => f.class_uid === uid)) throw new Error('Retirez d\'abord ses élèves, ses matières et ses frais.'); await store.remove('classes', uid) }} />}
     {modal?.course && <FormSheet title={modal.course.uid ? subjectOf(modal.course) : 'Ajouter une matière'} initial={{ coef: '1', ...modal.course, ...(modal.course.uid && { coef: String(modal.course.coef) }) }} onClose={close}
       fields={[...(modal.course.uid ? [] : [{ k: 'subject_uid', label: 'Matière', options: free.map((m) => [m.uid, m.name]), empty: 'Choisir…', required: true }]),

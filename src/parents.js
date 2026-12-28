@@ -1,13 +1,6 @@
 // Parent d'un élève : son numéro relie les frères et sœurs, qu'un seul code parent ouvre ensemble.
 import * as store from './store'
-
-/** Même règle que le serveur (SiblingService::key) : « +241 77 12 34 56 » et « 077 12 34 56 » sont le même numéro. */
-export function phoneKey(phone) {
-  let d = String(phone || '').replace(/\D/g, '').replace(/^00/, '')
-  if (d.startsWith('241') && d.length >= 11) d = d.slice(3)
-  d = d.replace(/^0+/, '')
-  return d.length >= 7 ? d.slice(0, 20) : null
-}
+import { phoneKey } from './phone.js'
 
 const withPhone = (phone, uid) => {
   const key = phoneKey(phone)
@@ -35,30 +28,6 @@ export function saveStudent({ parent_for, ...v }, old) {
   const rows = [...others.values()].filter((x) => x.parent_name !== v.parent_name || x.parent_phone !== v.parent_phone)
     .map((x) => ({ ...x, parent_name: v.parent_name, parent_phone: v.parent_phone }))
   return store.save('students', [v, ...rows])
-}
-
-/**
- * Inscrit une liste collée. Un élève déjà dans la classe n'est pas recréé : s'il n'a pas encore
- * de parent, celui de la liste est ajouté. Rien de déjà saisi n'est remplacé.
- */
-export async function importStudents(rows, classUid) {
-  const wrong = rows.find((r) => r.parent_phone && !phoneKey(r.parent_phone))
-  if (wrong) throw new Error('Le téléphone du parent de ' + store.studentName(wrong) + ' est incorrect : « ' + wrong.parent_phone + ' ».')
-  const nameOf = (r) => {
-    const key = phoneKey(r.parent_phone)
-    return (key && (withPhone(r.parent_phone).find((x) => x.parent_name) || rows.find((x) => x.parent_name && phoneKey(x.parent_phone) === key))?.parent_name) || r.parent_name
-  }
-  const same = (x) => store.studentName(x).toLowerCase()
-  const known = new Map(store.studentsOf(classUid).map((x) => [same(x), x]))
-  const added = []
-  const completed = []
-  for (const r of rows) {
-    const old = known.get(same(r))
-    if (!old) added.push({ ...r, parent_name: nameOf(r), uid: store.newUid('e'), class_uid: classUid })
-    else if (r.parent_phone && !old.parent_phone) completed.push({ ...old, parent_phone: r.parent_phone, parent_name: old.parent_name || nameOf(r) })
-  }
-  if (added.length + completed.length) await store.save('students', [...added, ...completed])
-  return { added: added.length, completed: completed.length }
 }
 
 /** Les parents d'une classe, avec tous leurs enfants de l'école. Un élève sans parent reste dans la liste, à compléter. */

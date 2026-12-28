@@ -2,7 +2,7 @@
 // Sans internet, l'inscription attend sur le téléphone et part toute seule.
 import { useEffect, useState } from 'react'
 import * as store from './store'
-import { Board, LevelBoard } from './Board.jsx'
+import { Board } from './Board.jsx'
 import { Icon } from './icons.jsx'
 import { Empty, Top } from './ui.jsx'
 
@@ -10,15 +10,14 @@ const norm = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g,
 
 export function Signup({ onExit }) {
   const [school, setSchool] = useState(null)
-  const [level, setLevel] = useState(null)
   const [cls, setCls] = useState(null)
-  const back = () => (cls ? setCls(null) : level ? setLevel(null) : school ? setSchool(null) : onExit())
+  const back = () => (cls ? setCls(null) : school ? setSchool(null) : onExit())
   const title = cls ? 'Je m\'inscris' : school ? 'Je choisis ma classe' : 'Je choisis mon établissement'
-  useEffect(() => { window.scrollTo(0, 0) }, [school, level, cls])
+  useEffect(() => { window.scrollTo(0, 0) }, [school, cls])
   return <>
     <Top title={title} sub={cls ? cls.name + ' · ' + school.name : school?.name} onBack={back} />
     <main className="pad">
-      {!school ? <Schools onPick={setSchool} /> : !cls ? <Classes school={school} level={level} onLevel={setLevel} onClass={setCls} /> : <SignupForm school={school.id} cls={cls} onExit={onExit} />}
+      {!school ? <Schools onPick={setSchool} /> : !cls ? <Classes school={school} onClass={setCls} /> : <SignupForm school={school.id} cls={cls} onExit={onExit} />}
     </main>
   </>
 }
@@ -50,11 +49,11 @@ function Schools({ onPick }) {
   </>
 }
 
-function Classes({ school, level, onLevel, onClass }) {
+function Classes({ school, onClass }) {
   const [list, err, retry] = useList(() => store.savedClasses(school.id), () => store.loadClasses(school.id))
   if (!list) return <Wait err={err} retry={retry} />
   if (!list.length) return <Empty>Cet établissement n'a pas encore de classe.</Empty>
-  return level ? <LevelBoard classes={list} level={level} onClass={onClass} /> : <Board classes={list} onLevel={onLevel} onClass={onClass} />
+  return <Board classes={list} onClass={onClass} />
 }
 
 /** Photo, nom, envoyer. L'enseignant l'ouvre aussi depuis sa classe, pour un élève sans téléphone. */
