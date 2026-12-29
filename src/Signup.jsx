@@ -15,12 +15,12 @@ export function Signup({ onExit }) {
   const back = () => (cls ? setCls(null) : school ? setSchool(null) : onExit())
   useBackClose(() => setSchool(null), !!school, STEP)
   useBackClose(() => setCls(null), !!cls, STEP)
-  const title = cls ? 'Je m\'inscris' : school ? 'Je choisis ma classe' : 'Je choisis mon établissement'
+  const title = cls ? 'Je m\'inscris' : school ? (school.open === false ? 'Pas encore ouvert' : 'Je choisis ma classe') : 'Je choisis mon établissement'
   useEffect(() => { window.scrollTo(0, 0) }, [school, cls])
   return <>
     <Top title={title} sub={cls ? cls.name + ' · ' + school.name : school?.name} onBack={back} />
     <main className="pad">
-      {!school ? <Schools onPick={setSchool} /> : !cls ? <Classes school={school} onClass={setCls} /> : <SignupForm school={school.id} cls={cls} onExit={onExit} />}
+      {!school ? <Schools onPick={setSchool} /> : school.open === false ? <Empty>Cet établissement n'utilise pas encore Cartable241.<br />Demande à la direction de l'ouvrir.</Empty> : !cls ? <Classes school={school} onClass={setCls} /> : <SignupForm school={school.id} cls={cls} onExit={onExit} />}
     </main>
   </>
 }
@@ -43,11 +43,11 @@ function Schools({ onPick }) {
   const [list, err, retry] = useList(store.savedOpenSchools, store.loadOpenSchools)
   const [q, setQ] = useState('')
   if (!list) return <Wait err={err} retry={retry} />
-  if (!list.length) return <Empty>Aucun établissement n'est encore ouvert.</Empty>
+  if (!list.length) return <Empty>Aucun établissement pour l'instant.</Empty>
   const shown = list.filter((x) => norm(x.name + ' ' + x.city).includes(norm(q.trim())))
   return <>
     {list.length > 6 && <div className="bar"><div className="search"><Icon name="search" /><input className="field" type="search" aria-label="Chercher mon établissement" placeholder="Nom ou ville" value={q} onChange={(e) => setQ(e.target.value)} /></div></div>}
-    <div className="picks">{shown.map((x) => <button type="button" key={x.id} onClick={() => onPick(x)}><Icon name="classes" /><span className="grow"><b>{x.name}</b>{x.city && <small>{x.city}</small>}</span><span className="chev">›</span></button>)}</div>
+    <div className="picks">{shown.map((x) => <button type="button" key={x.id} className={x.open === false ? 'off' : undefined} onClick={() => onPick(x)}><Icon name="classes" /><span className="grow"><b>{x.name}</b><small>{[x.city, x.open === false && 'pas encore ouvert'].filter(Boolean).join(' · ')}</small></span><span className="chev">›</span></button>)}</div>
     {!shown.length && <Empty>Aucun établissement trouvé.</Empty>}
   </>
 }

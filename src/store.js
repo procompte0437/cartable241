@@ -190,11 +190,11 @@ const keepList = (key, list) => { try { localStorage.setItem(key, JSON.stringify
 const OPEN_KEY = 'cartable241.ouvertes'
 const CLASSES_KEY = 'cartable241.classes.'
 export const savedOpenSchools = () => readList(OPEN_KEY)
-/** Établissements où une direction est déjà installée, avec leur ville. */
+/** Tous les établissements, avec leur ville : d'abord ceux qui utilisent déjà Cartable241 (open). */
 export async function loadOpenSchools() {
   const [{ schools: all }, places] = await Promise.all([http('/places/schools'), loadPlaces()])
   const cities = new Map(places.flatMap((p) => p.cities.map((c) => [c.id, c.name])))
-  return keepList(OPEN_KEY, all.filter((x) => x.taken).map((x) => ({ id: x.id, name: x.name, city: cities.get(x.cityId) || '' })))
+  return keepList(OPEN_KEY, all.map((x) => ({ id: x.id, name: x.name, city: cities.get(x.cityId) || '', open: x.taken })).sort((a, b) => b.open - a.open))
 }
 export const savedClasses = (school) => readList(CLASSES_KEY + school)
 export const loadClasses = async (school) => keepList(CLASSES_KEY + school, (await http('/places/schools/' + school + '/classes')).classes)
