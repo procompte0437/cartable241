@@ -5,7 +5,7 @@ const CACHE = 'cartable241-__VERSION__'
 const ASSETS = [/*__ASSETS__*/]
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(['/', '/index.html', '/icon512.png', '/icon192.png', '/favicon.png', '/manifest.webmanifest', ...ASSETS])).then(() => self.skipWaiting()))
+  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(['/', '/index.html', '/icon512.png', '/icon192.png', '/favicon.png', '/manifest.webmanifest', '/confidentialite.html', '/suppression-compte.html', ...ASSETS])).then(() => self.skipWaiting()))
 })
 
 self.addEventListener('activate', (event) => {
@@ -29,7 +29,7 @@ self.addEventListener('fetch', (event) => {
       const copy = res.clone()
       if (res.ok && url.pathname === '/') caches.open(CACHE).then((c) => c.put('/index.html', copy))
       return res
-    }).catch(() => caches.match('/index.html')))
+    }).catch(() => caches.match(req).then((page) => page || caches.match('/index.html'))))
     return
   }
 

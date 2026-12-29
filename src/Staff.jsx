@@ -1,7 +1,7 @@
 // Personnel et codes d'accès : la direction inscrit un enseignant avec ses matières, puis choisit ses classes et reçoit son code.
 import { useState } from 'react'
 import * as store from './store'
-import { Confirm, FormSheet, Sheet, shareText } from './ui.jsx'
+import { Confirm, FormSheet, Seg, Sheet, shareText } from './ui.jsx'
 import { Table } from './Table.jsx'
 import { classFields, classValues, classesOf, needsClasses, saveClasses, saveStaff, subjectsOf, teaching } from './teachers'
 
@@ -12,10 +12,12 @@ export function StaffView({ s, go, school, toast }) {
   const [classes, setClasses] = useState(null) // enseignant dont on choisit les classes
   const [code, setCode] = useState(null) // uid de la personne dont on montre le code
   const [renew, setRenew] = useState(null)
+  const [group, setGroup] = useState('all')
   const shown = code && store.find('staff', code)
   const share = (t) => shareText('Cartable241 – ' + school.name + '\nBonjour ' + t.name + ', installez Cartable241, touchez « Se connecter » et entrez le code ' + t.invite_code, toast)
   const ready = s.data.subjects.length > 0 && s.data.classes.length > 0
   const isTeacher = (v) => v.role === 'teacher'
+  const people = s.data.staff.filter((t) => group === 'all' || isTeacher(t) === (group === 'teachers'))
   const fields = [
     { k: 'name', label: 'Nom', required: true, max: 60, placeholder: 'Ex : M. Nguema' }, { k: 'phone', label: 'Téléphone', type: 'tel', max: 30 }, { k: 'email', label: 'E-mail (facultatif)', type: 'email', max: 120 },
     ...(modal?.uid === 'owner' ? [] : [
@@ -32,12 +34,13 @@ export function StaffView({ s, go, school, toast }) {
   }
   return <>
     {!ready && <div className="found" style={{ marginTop: 0 }}><b>Avant d'ajouter un enseignant :</b> {s.data.classes.length ? '' : <button type="button" className="rowlink" style={{ textDecoration: 'underline' }} onClick={() => go('classes')}>créez les classes</button>}{!s.data.classes.length && !s.data.subjects.length && ' et '}{s.data.subjects.length ? '' : <button type="button" className="rowlink" style={{ textDecoration: 'underline' }} onClick={() => go('subjects')}>ajoutez les matières</button>}.</div>}
-    <Table label="Personnel" rows={s.data.staff} search={(t) => [t.name, t.phone, ...teaching(t)].join(' ')} placeholder="Nom, matière ou classe" unit={['personne']} onOpen={(t) => setModal({ ...t, subject_uids: subjectsOf(t).map((m) => m.uid) })}
-      action={<button className="btn dark" type="button" onClick={() => setModal({ role: ready ? 'teacher' : 'censeur', subject_uids: [] })}>+ Ajouter une personne</button>}
+    <Seg label="Personnel" value={group} onChange={setGroup} options={[['all', 'Tous'], ['teachers', 'Enseignants'], ['admin', 'Administration']]} />
+    <Table label="Personnel" rows={people} search={(t) => [t.name, t.phone, ...teaching(t)].join(' ')} placeholder="Nom, matière ou classe" unit={['personne']} onOpen={(t) => setModal({ ...t, subject_uids: subjectsOf(t).map((m) => m.uid) })}
+      action={<button className="btn dark" type="button" onClick={() => setModal({ role: ready && group !== 'admin' ? 'teacher' : 'censeur', subject_uids: [] })}>+ Ajouter une personne</button>}
       cols={[{ label: 'Nom', cell: (t) => t.name, sort: (t) => t.name }, { label: 'Rôle', cell: (t) => ROLES[t.role] || 'Enseignant', sort: (t) => t.role },
         { label: 'Matières et classes', cell: (t) => { const l = teaching(t); return l.length ? <span>{l.map((x) => <span key={x} style={{ display: 'block' }}>{x}</span>)}</span> : '—' }, sort: (t) => classesOf(t).length },
-        { label: 'Code', cell: (t) => (needsClasses(t) ? <span className="pill wait">Classes à choisir</span> : t.invite_code ? <span className="code">{t.invite_code}</span> : <span className={'pill ' + (t.joined ? 'ok' : 'wait')}>{t.joined ? 'Connecté' : 'Arrive avec internet'}</span>) },
-        { label: 'Actions', act: true, cell: (t) => <span className="acts">
+        { label: 'Code', cell: (t) => (t.disabled ? <span className="pill wait">Désactivé</span> : needsClasses(t) ? <span className="pill wait">Classes à choisir</span> : t.invite_code ? <span className="code">{t.invite_code}</span> : <span className={'pill ' + (t.joined ? 'ok' : 'wait')}>{t.joined ? 'Connecté' : 'Arrive avec internet'}</span>) },
+        { label: 'Actions', act: true, cell: (t) => !t.disabled && <span className="acts">
           {needsClasses(t) ? <button className="btn sm dark" type="button" onClick={() => (subjectsOf(t).length ? setClasses(t) : setModal({ ...t, subject_uids: [] }))}>Générer le code</button>
             : <>{t.role === 'teacher' && t.uid !== 'owner' && subjectsOf(t).length > 0 && <button className="btn sm out" type="button" onClick={() => setClasses(t)}>Classes</button>}
               {t.invite_code && <button className="btn sm dark" type="button" onClick={() => share(t)}>Partager le code</button>}</>}

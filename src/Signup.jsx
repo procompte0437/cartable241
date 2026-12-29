@@ -1,10 +1,11 @@
-// Un élève s'inscrit lui-même : établissement, classe, photo, nom. Sans compte ni code.
+// Un élève s'inscrit lui-même : établissement, classe, photo, nom. Sans compte ni code ; il reçoit le sien à la fin.
 // Sans internet, l'inscription attend sur le téléphone et part toute seule.
 import { useEffect, useState } from 'react'
 import * as store from './store'
 import { Board } from './Board.jsx'
 import { Icon } from './icons.jsx'
-import { Empty, Top } from './ui.jsx'
+import { PrivacyLink } from './Privacy.jsx'
+import { Empty, Top, shareText } from './ui.jsx'
 import { STEP, useBackClose } from './back.jsx'
 
 const norm = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
@@ -23,7 +24,7 @@ export function Signup({ onExit }) {
   return <>
     <Top title={title} sub={cls ? cls.name + ' · ' + school.name : school?.name} onBack={back} />
     <main className="pad">
-      {!school ? <Schools look={look} setLook={setLook} onPick={setSchool} /> : school.open === false ? <Empty>Cet établissement n'est pas ouvert sur Cartable241.<br />Demande à la direction de l'ouvrir.</Empty> : !cls ? <Classes school={school} onClass={setCls} /> : <SignupForm school={school.id} cls={cls} onExit={onExit} />}
+      {!school ? <Schools look={look} setLook={setLook} onPick={setSchool} /> : school.open === false ? <Empty>Cet établissement n'est pas ouvert sur Cartable241.<br />Demande à la direction de l'ouvrir.</Empty> : !cls ? <Classes school={school} onClass={setCls} /> : <SignupForm school={school.id} cls={cls} onExit={onExit} alone />}
     </main>
   </>
 }
@@ -69,13 +70,25 @@ function Classes({ school, onClass }) {
   return <Board classes={list} onClass={onClass} />
 }
 
+/** Le code d'un élève qui vient de s'inscrire. */
+function CodeBox({ name, code }) {
+  const [msg, setMsg] = useState('')
+  return <div className="newcode"><small>Ton code</small><span className="code">{code}</span>
+    <p>{msg || 'Note-le bien : il ouvre tes notes et tes informations.'}</p>
+    <button type="button" className="linkbtn" onClick={() => shareText('Cartable241 – code de ' + name + ' : ' + code, setMsg)}>{store.isNative() ? 'Partager' : 'Copier'}</button>
+  </div>
+}
+
+/** Codes arrivés plus tard, quand l'inscription est partie sans internet : ils restent jusqu'à « C'est noté ». */
+export const NewCodes = ({ list }) => list.map((x) => <section className="found late" key={x.uid}><b>{x.name}, inscription reçue</b><CodeBox name={x.name} code={x.code} /><button type="button" className="btn sm dark" onClick={() => store.dropNewCode(x.uid)}>C'est noté</button></section>)
+
 /** Photo, nom, envoyer. L'enseignant l'ouvre aussi depuis sa classe, pour un élève sans téléphone. */
-export function SignupForm({ school, cls, onExit }) {
+export function SignupForm({ school, cls, onExit, alone }) {
   const [v, setV] = useState({ last_name: '', first_name: '' })
   const [photo, setPhoto] = useState(null) // { blob, url }
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
-  const [done, setDone] = useState(null) // { name, url, sent }
+  const [done, setDone] = useState(null) // { name, uid, sent, code }
   useEffect(() => () => { if (photo) URL.revokeObjectURL(photo.url) }, [photo])
   const set = (k) => (e) => setV((o) => ({ ...o, [k]: e.target.value }))
   async function pick(e) {
@@ -94,17 +107,27 @@ export function SignupForm({ school, cls, onExit }) {
     setBusy(true)
     setErr('')
     try {
-      const sent = await store.signup({ school, class: cls.uid, last_name, first_name, photo: photo.blob })
-      setDone({ name: last_name + ' ' + first_name, sent })
+      const result = await store.signup({ school, class: cls.uid, last_name, first_name, photo: photo.blob })
+      setDone({ name: last_name + ' ' + first_name, ...result })
     } catch (x) { setErr(x.message) }
     setBusy(false)
+  }
+  // Code vu : il ne reste pas affiché sur le téléphone d'un enseignant.
+  const leave = (next) => { if (done.code && !alone) store.dropNewCode(done.uid); next() }
+  async function open() {
+    setBusy(true)
+    setErr('')
+    try { await store.enter(done.code); await store.dropNewCode(done.uid) } catch (x) { setErr(x.message); setBusy(false) }
   }
   if (done) return <div className="selfie" role="status">
     <span className="shotbox"><img src={photo.url} alt="" /></span>
     <h2>{done.name}</h2>
-    <p>{done.sent ? <>Inscription envoyée en <b>{cls.name}</b>. Ton enseignant te voit dans sa liste.</> : <>Pas d'internet pour le moment. Ton inscription en <b>{cls.name}</b> est gardée sur ce téléphone et partira toute seule. Rouvre l'application quand tu as internet.</>}</p>
-    <button type="button" className="btn dark" onClick={() => { setDone(null); setPhoto(null); setV({ last_name: '', first_name: '' }) }}>Inscrire un autre élève</button>
-    <button type="button" className="btn out" onClick={onExit}>Terminer</button>
+    <p>{done.sent ? <>Inscription envoyée en <b>{cls.name}</b>. Ton enseignant te voit dans sa liste.{!done.code && ' Ton établissement te remettra ton code.'}</> : <>Pas d'internet pour le moment. Ton inscription en <b>{cls.name}</b> est gardée sur ce téléphone et partira toute seule. Rouvre l'application quand tu as internet : ton code s'affichera.</>}</p>
+    {done.code && <CodeBox name={done.name} code={done.code} />}
+    <div className="err" role="alert">{err}</div>
+    {done.code && alone && <button type="button" className="btn yellow" disabled={busy} onClick={open}>Voir mes notes</button>}
+    <button type="button" className="btn dark" onClick={() => leave(() => { setDone(null); setPhoto(null); setErr(''); setV({ last_name: '', first_name: '' }) })}>Inscrire un autre élève</button>
+    <button type="button" className="btn out" onClick={() => leave(onExit)}>Terminer</button>
   </div>
   const input = (props) => <input type="file" accept="image/*" className="sr" onChange={pick} {...props} />
   return <form className="selfie" onSubmit={submit}>
@@ -114,6 +137,6 @@ export function SignupForm({ school, cls, onExit }) {
     <label className="lbl" htmlFor="first">Prénom</label><input id="first" className="field" maxLength={60} autoComplete="off" autoCapitalize="words" value={v.first_name} onChange={set('first_name')} />
     <div className="err" role="alert">{err}</div>
     <button className="btn dark" disabled={busy}>{busy ? 'Envoi…' : 'Envoyer'}</button>
-    <p className="hint">Ta photo et ton nom sont vus par tes enseignants et la direction de l'école. <a href="/confidentialite.html" target="_blank" rel="noreferrer">En savoir plus</a></p>
+    <p className="hint">Ta photo et ton nom sont vus par tes enseignants et la direction de l'école. <PrivacyLink>En savoir plus</PrivacyLink></p>
   </form>
 }

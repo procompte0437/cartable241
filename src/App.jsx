@@ -5,7 +5,8 @@ import { FormSheet, Invited, JoinSheet, Secret, SideNav, SyncDot, Top, spaceLabe
 import { Bell } from './Notifications.jsx'
 import SchoolSpace from './School.jsx'
 import FamilySpace from './Family.jsx'
-import { Signup } from './Signup.jsx'
+import { PrivacyLink } from './Privacy.jsx'
+import { NewCodes, Signup } from './Signup.jsx'
 import { BackCloses, PAGE, STEP, handleBack, useBackClose, watchBrowserBack } from './back.jsx'
 
 function useStore() {
@@ -28,13 +29,14 @@ function Owner({ x }) {
 }
 
 function Welcome() {
-  const [mode, setMode] = useState('home') // home | signup | login
+  const [mode, setMode] = useState(location.hash === '#connexion' ? 'login' : 'home') // home | signup | login
   const [code, setCode] = useState('')
   const [who, setWho] = useState(null) // à qui appartient le code vérifié
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const go = (m) => { setMode(m); setErr(''); setWho(null); setCode('') }
 
+  useEffect(() => { if (location.hash === '#connexion') history.replaceState(history.state, '', '/') }, [])
   useBackClose(() => go('home'), mode !== 'home', STEP)
   useBackClose(() => setWho(null), mode === 'login' && !!who, STEP)
 
@@ -56,6 +58,7 @@ function Welcome() {
     return (
       <main className="lock start">
         <Logo /><h1>Cartable241</h1>
+        <NewCodes list={store.getState().newCodes} />
         <button className="btn yellow" type="button" onClick={() => go('signup')}>Je suis élève et je m'inscris</button>
         <button className="btn dark" type="button" onClick={() => go('login')}>Se connecter</button>
         {!store.isNative() && <a className="linkbtn" href={store.adminUrl}>Administration</a>}
@@ -73,7 +76,7 @@ function Welcome() {
         <div className="err" role="alert">{err}</div>
         <button className="btn dark" disabled={busy}>{busy ? 'Un instant…' : who ? 'Entrer' : 'Continuer'}</button>
       </form>
-      <p className="hint">En vous connectant, vous acceptez la <a href="/confidentialite.html" target="_blank" rel="noreferrer">politique de confidentialité</a>.</p>
+      <p className="hint">En vous connectant, vous acceptez la <PrivacyLink>politique de confidentialité</PrivacyLink>.</p>
     </main>
   )
 }
@@ -138,7 +141,7 @@ export function AccountView({ s, simple, onHelp }) {
       {simple && <button className="btn wide out" type="button" onClick={onHelp}>Aide</button>}
       <button className="btn wide out" type="button" onClick={() => setModal('logout')}>Se déconnecter</button>
       <button className="linkbtn red" type="button" onClick={() => setModal('delete')}>Supprimer mon compte</button>
-      <p className="hint"><a href="/confidentialite.html" target="_blank" rel="noreferrer">Politique de confidentialité</a></p>
+      <p className="hint"><PrivacyLink>Politique de confidentialité</PrivacyLink></p>
 
       {modal === 'join' && <JoinSheet onClose={close} />}
       {modal === 'name' && <FormSheet title="Mon nom" initial={{ name: s.account.name }} fields={[{ k: 'name', label: 'Nom', required: true, max: 60 }]} onClose={close} onSubmit={(v) => store.saveProfile(v.name)} />}

@@ -226,7 +226,7 @@ button.item:hover{background:var(--sel)}
 .board section>div{flex:1;min-width:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 .board button{background:var(--soft);border:1.5px solid var(--edge);border-radius:12px;min-height:66px;padding:8px 2px;text-align:center}.board button:hover{background:var(--head)}
 .board b{display:block;color:var(--c);font-size:16px;font-weight:700;line-height:1.2;overflow-wrap:anywhere}.board small{display:block;font-size:12px;margin-top:2px;color:var(--mut)}
-@media(min-width:700px){.board{display:flex;flex-wrap:wrap}.board section{flex:1 1 118px;max-width:210px;flex-direction:column}.board h2{width:auto;padding:12px 6px;font-size:21px}.board section>div{flex:none;grid-template-columns:minmax(0,1fr);gap:10px}.board button{min-height:86px}.board b{font-size:20px}}
+@media(min-width:700px){.board{display:flex;flex-wrap:wrap}.board section{flex:1 1 98px;max-width:210px;flex-direction:column}.board h2{width:auto;padding:12px 6px;font-size:21px}.board section>div{flex:none;grid-template-columns:minmax(0,1fr);gap:10px}.board button{min-height:86px}.board b{font-size:19px}}
 
 /* photos des élèves, comme les articles d'Ardoise241 : la photo, puis la partie sombre avec les boutons */
 .photos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
@@ -254,3 +254,9 @@ button.item:hover{background:var(--sel)}
 .bar.stick{position:sticky;top:calc(67px + env(safe-area-inset-top));z-index:4;background:var(--bg);margin:-16px -14px 0;padding:14px 14px 12px}
 @media(min-width:900px){.bar.stick{top:70px;margin:-22px -28px 0;padding:18px 28px 12px}.bar.stick .search{flex:0 1 640px}}
 .pager{display:flex;align-items:center;justify-content:space-between;gap:10px;max-width:640px;margin-top:16px}.pager span{font-weight:600;color:var(--mut);white-space:nowrap}
+
+.newcode{text-align:center;background:var(--y2);border-radius:16px;padding:16px 14px 6px;margin:14px 0}.newcode small{display:block;color:var(--mut)}.newcode .code{display:block;font-size:28px;letter-spacing:.1em;margin:6px 0;user-select:all}.newcode p{margin:0;font-size:14px}.newcode .linkbtn{margin:4px auto 0}
+.found.late{width:100%;text-align:center}.found.late .newcode{padding:6px 0 0;margin:0}.found.late .btn{margin:4px auto 0}
+
+.policy{position:fixed;inset:0;z-index:35;display:flex;flex-direction:column;background:var(--bg)}.policy iframe{flex:1;width:100%;border:0}
+.textlink{display:inline;background:none;border:0;padding:0;font:inherit;color:inherit;text-decoration:underline;cursor:pointer}

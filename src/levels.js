@@ -28,6 +28,21 @@ export function byLevel(classes) {
   return [...map].sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b, 'fr', { numeric: true }))
 }
 
+const SERIES = /^(?:2\s*(?:nde|nd|de|eme|e)?|seconde|1\s*(?:ere|re|er)?|premiere|terminale|term|tle|t)[\s-]*([a-z]+\d?)(?:[\s-]+([a-z0-9]+))?$/
+const LYCEE = ['2nde', '1re', 'Tle']
+export const levelName = (level) => (level === '1re' ? '1ère' : level)
+
+/** [{ title, level, list }] : une colonne par niveau ; au lycée, une par série dès qu'elle a des sections (« 2nde LE » : 2nde LE A, 2nde LE B…). */
+export function columns(classes) {
+  return byLevel(classes).flatMap(([level, list]) => {
+    const parts = LYCEE.includes(level) ? list.map((c) => SERIES.exec(plain(c.name))) : []
+    if (!parts.some((m) => m?.[2])) return [{ title: levelName(level), level, list }]
+    const map = new Map()
+    list.forEach((c, i) => { const t = levelName(level) + (parts[i] ? ' ' + parts[i][1].toUpperCase() : ''); map.set(t, [...(map.get(t) || []), c]) })
+    return [...map].map(([title, l]) => ({ title, level, list: l }))
+  })
+}
+
 const COLORS = ['#2563EB', '#0E7490', '#047857', '#4D7C0F', '#B45309', '#C2410C', '#DC2626']
 /** Couleur d'un niveau, toujours la même : bleu en 6e, jusqu'au rouge en Terminale. */
 export const levelColor = (level) => COLORS[(Math.max(0, LEVELS.indexOf(level)) + COLORS.length * 3 - LEVELS.indexOf('6e')) % COLORS.length]

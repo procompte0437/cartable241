@@ -28,6 +28,7 @@ const state = {
   photos: {},
   notice: null,
   signups: [], // inscriptions d'élèves qui attendent internet, sans leur photo
+  newCodes: [], // codes reçus après une inscription, gardés jusqu'à « C'est noté »
   alertsOff: false, // notifications coupées sur ce téléphone
   notes: null, // notifications reçues ; null tant qu'elles n'ont jamais été chargées
   notesSeen: 0, // dernière notification lue
@@ -101,6 +102,7 @@ export async function boot() {
   pickSpace(space)
   if (state.token) await reload()
   await readSignups()
+  await readNewCodes()
   state.ready = true
   emit()
   if (state.token) startBackgroundSync()
@@ -202,12 +204,20 @@ export const loadClasses = async (school) => keepList(CLASSES_KEY + school, (awa
 async function readSignups() {
   state.signups = ((await db.meta.get('signups')) || []).map(({ photo: _p, ...x }) => x) // eslint-disable-line no-unused-vars
 }
+async function readNewCodes() {
+  state.newCodes = (await db.meta.get('newCodes')) || []
+}
+export async function dropNewCode(uid) {
+  await db.meta.set('newCodes', ((await db.meta.get('newCodes')) || []).filter((x) => x.uid !== uid))
+  await readNewCodes()
+  emit()
+}
 async function dropSignup(uid) {
   await db.meta.set('signups', ((await db.meta.get('signups')) || []).filter((x) => x.uid !== uid))
   await readSignups()
   emit()
 }
-/** Gardée d'abord sur le téléphone, puis envoyée. Vrai si elle est partie, faux si elle attend internet. */
+/** Gardée d'abord sur le téléphone, puis envoyée. « code » manque si l'école avait déjà la fiche de l'élève : elle le remet elle-même. */
 export async function signup(row) {
   const uid = newUid('e')
   await signupRun // un envoi déjà commencé ne connaît pas encore celle-ci
@@ -216,7 +226,7 @@ export async function signup(row) {
   emit()
   const refused = await sendSignups(uid)
   if (refused) throw new Error(refused)
-  return !state.signups.some((x) => x.uid === uid)
+  return { uid, sent: !state.signups.some((x) => x.uid === uid), code: state.newCodes.find((x) => x.uid === uid)?.code || null }
 }
 let signupRun = null
 /** Envoie tout ce qui attend. Renvoie le motif si l'inscription « mine » est refusée. */
@@ -229,8 +239,12 @@ function sendSignups(mine) {
       for (const k of ['uid', 'class', 'last_name', 'first_name']) body.append(k, x[k])
       body.append('photo', x.photo, 'photo.jpg')
       try {
-        await http('/places/schools/' + x.school + '/students', { method: 'POST', body })
+        const { code } = await http('/places/schools/' + x.school + '/students', { method: 'POST', body })
         sent = true
+        if (code) {
+          await db.meta.set('newCodes', [...((await db.meta.get('newCodes')) || []).filter((c) => c.uid !== x.uid), { uid: x.uid, name: studentName(x), school: x.school, class: x.class, code }])
+          await readNewCodes()
+        }
       } catch (e) {
         if (e.status === 0) break
         if (e.status !== 422) continue // serveur occupé : on garde et on réessaiera
