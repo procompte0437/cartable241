@@ -9,7 +9,10 @@ import { STEP, useBackClose } from './back.jsx'
 
 const norm = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 
+const PAGE = 20
+
 export function Signup({ onExit }) {
+  const [look, setLook] = useState({ q: '', page: 0 }) // gardé quand on revient d'un établissement
   const [school, setSchool] = useState(null)
   const [cls, setCls] = useState(null)
   const back = () => (cls ? setCls(null) : school ? setSchool(null) : onExit())
@@ -20,7 +23,7 @@ export function Signup({ onExit }) {
   return <>
     <Top title={title} sub={cls ? cls.name + ' · ' + school.name : school?.name} onBack={back} />
     <main className="pad">
-      {!school ? <Schools onPick={setSchool} /> : school.open === false ? <Empty>Cet établissement n'utilise pas encore Cartable241.<br />Demande à la direction de l'ouvrir.</Empty> : !cls ? <Classes school={school} onClass={setCls} /> : <SignupForm school={school.id} cls={cls} onExit={onExit} />}
+      {!school ? <Schools look={look} setLook={setLook} onPick={setSchool} /> : school.open === false ? <Empty>Cet établissement n'utilise pas encore Cartable241.<br />Demande à la direction de l'ouvrir.</Empty> : !cls ? <Classes school={school} onClass={setCls} /> : <SignupForm school={school.id} cls={cls} onExit={onExit} />}
     </main>
   </>
 }
@@ -39,15 +42,22 @@ function useList(saved, load) {
 }
 const Wait = ({ err, retry }) => (err ? <Empty>{err}<br /><button type="button" className="btn dark" style={{ marginTop: 12 }} onClick={retry}>Réessayer</button></Empty> : <Empty>Chargement…</Empty>)
 
-function Schools({ onPick }) {
+function Schools({ look: { q, page }, setLook, onPick }) {
   const [list, err, retry] = useList(store.savedOpenSchools, store.loadOpenSchools)
-  const [q, setQ] = useState('')
   if (!list) return <Wait err={err} retry={retry} />
   if (!list.length) return <Empty>Aucun établissement pour l'instant.</Empty>
   const shown = list.filter((x) => norm(x.name + ' ' + x.city).includes(norm(q.trim())))
+  const pages = Math.max(1, Math.ceil(shown.length / PAGE))
+  const at = Math.min(page, pages - 1)
+  const turn = (to) => { setLook({ q, page: to }); window.scrollTo(0, 0) }
   return <>
-    {list.length > 6 && <div className="bar"><div className="search"><Icon name="search" /><input className="field" type="search" aria-label="Chercher mon établissement" placeholder="Nom ou ville" value={q} onChange={(e) => setQ(e.target.value)} /></div></div>}
-    <div className="picks">{shown.map((x) => <button type="button" key={x.id} className={x.open === false ? 'off' : undefined} onClick={() => onPick(x)}><Icon name="classes" /><span className="grow"><b>{x.name}</b><small>{[x.city, x.open === false && 'pas encore ouvert'].filter(Boolean).join(' · ')}</small></span><span className="chev">›</span></button>)}</div>
+    {list.length > 6 && <div className="bar stick"><div className="search"><Icon name="search" /><input className="field" type="search" aria-label="Chercher mon établissement" placeholder="Nom ou ville" value={q} onChange={(e) => { setLook({ q: e.target.value, page: 0 }); window.scrollTo(0, 0) }} /></div></div>}
+    <div className="picks">{shown.slice(at * PAGE, (at + 1) * PAGE).map((x) => <button type="button" key={x.id} className={x.open === false ? 'off' : undefined} onClick={() => onPick(x)}><Icon name="classes" /><span className="grow"><b>{x.name}</b><small>{[x.city, x.open === false && 'pas encore ouvert'].filter(Boolean).join(' · ')}</small></span><span className="chev">›</span></button>)}</div>
+    {pages > 1 && <nav className="pager" aria-label="Pages">
+      <button type="button" className="btn" disabled={at === 0} onClick={() => turn(at - 1)}>‹ Précédent</button>
+      <span role="status">{at + 1} / {pages}</span>
+      <button type="button" className="btn" disabled={at === pages - 1} onClick={() => turn(at + 1)}>Suivant ›</button>
+    </nav>}
     {!shown.length && <Empty>Aucun établissement trouvé.</Empty>}
   </>
 }
