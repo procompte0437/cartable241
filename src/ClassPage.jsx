@@ -37,7 +37,7 @@ export function ClassHome({ s, go, boss, school, uid, toast }) {
     {list.length > 0 && teach && <div className="count big"><span className="grow"><small>Appel {slot === 'M' ? 'de ce matin' : 'de cet après-midi'}</small><b>{plural(list.length - missing, 'présent')}{missing > 0 && ' · ' + plural(missing, 'absent')}</b></span></div>}
     {waiting.length > 0 && <div className="found" style={{ marginTop: 0 }}>{plural(waiting.length, 'inscription attend', 'inscriptions attendent')} internet : {waiting.map(studentName).join(', ')}.</div>}
     {list.length > 12 && <div className="bar"><div className="search"><Icon name="search" /><input className="field" type="search" aria-label="Chercher un élève" placeholder="Chercher un élève" value={q} onChange={(e) => setQ(e.target.value)} /></div></div>}
-    {shown.length === 0 ? <Empty>{q ? 'Aucun élève trouvé.' : <>Aucun élève pour le moment.<br />Chaque élève ouvre Cartable241, touche « Je suis élève », choisit {school.name}, puis {cls.name}.</>}</Empty>
+    {shown.length === 0 ? <Empty>{q ? 'Aucun élève trouvé.' : <>Aucun élève pour le moment.<br />Chaque élève ouvre Cartable241, touche « Je suis élève et je m'inscris », choisit {school.name}, puis {cls.name}.</>}</Empty>
       : <div className="photos">{shown.map((x) => {
         const kind = today.get(x.uid)
         const open = () => go('student', { student: x.uid })

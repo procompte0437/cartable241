@@ -3,8 +3,10 @@
 import { useEffect, useState } from 'react'
 import * as store from './store'
 import * as pdf from './pdf'
+import { Notifications } from './Notifications.jsx'
 import { openAlertSettings } from './alerts'
 import { average, general } from './calc'
+import { Path } from './Path.jsx'
 import { Lines } from './Fees.jsx'
 import { METHODS, balance, money } from './money'
 import { CardPreview } from './Cards.jsx'
@@ -14,22 +16,21 @@ import { NoticeCard } from './Notice.jsx'
 import { Chapters } from './Program.jsx'
 import { Confirm, Empty, FormSheet, JoinSheet, PdfButton, Photo, PhotoPick, Seg, Terms, Tiles, avg20, dayLabel, frDate, mark, plural, slotName, termName } from './ui.jsx'
 
+const VIEWS = { absence: 'absences', retard: 'absences', present: 'absences', note: 'marks', bulletin: 'reports', devoir: 'notices', message: 'notices', paiement: 'fees' }
+
 export default function FamilySpace({ s, page, go, header, account, toast }) {
   const [id, setId] = useState(null)
   const [adding, setAdding] = useState(false)
   const child = s.family.find((c) => c.id === id) || s.family[0]
   const unread = (child?.notices || []).filter((n) => n.sent_at > s.seenAt).length
-  const items = [
-    { key: 'home', icon: 'home', label: 'Accueil' }, { key: 'notices', icon: 'notices', label: 'Devoirs et messages', badge: unread },
-  ]
   const several = s.family.length > 1
-  const titles = { child: child?.name, home: store.current()?.role === 'student' ? 'Mon espace' : several ? 'Mes enfants' : 'Mon enfant', program: 'Programme annuel', marks: 'Notes', reports: 'Bulletins', absences: 'Absences', timetable: 'Emploi du temps', help: 'Aide', notices: 'Devoirs et messages', card: 'Carte scolaire', fees: 'Frais de scolarité', account: 'Mon compte' }
-  const View = { home: several ? Children : Home, child: Home, program: Program, marks: Marks, reports: Reports, absences: Absences, timetable: Timetable, notices: Notices, card: Card, fees: Fees }[page.view]
+  const titles = { child: child?.name, home: store.current()?.role === 'student' ? 'Mon espace' : several ? 'Mes enfants' : 'Mon enfant', program: 'Programme annuel', marks: 'Notes', reports: 'Bulletins', absences: 'Absences', timetable: 'Emploi du temps', help: 'Aide', alerts: 'Notifications', notices: 'Devoirs et messages', card: 'Carte scolaire', fees: 'Frais de scolarité', path: 'Parcours', account: 'Mon compte' }
+  const View = { home: several ? Children : Home, child: Home, program: Program, marks: Marks, reports: Reports, absences: Absences, timetable: Timetable, notices: Notices, card: Card, fees: Fees, path: Parcours }[page.view]
   return <>
-    {header({ title: titles[page.view], sub: child && (['home', 'child'].includes(page.view) ? (page.view === 'home' && several ? plural(s.family.length, 'enfant') : child.school.name) : child.name), items, badge: unread })}
-    {page.view === 'account' ? account : page.view === 'help' ? <main className="pad"><Help role="family" go={go} /></main> : <main className="pad narrow">
+    {header({ title: titles[page.view], sub: child && !['account', 'help', 'alerts'].includes(page.view) && (['home', 'child'].includes(page.view) ? (page.view === 'home' && several ? plural(s.family.length, 'enfant') : child.school.name) : child.name) })}
+    {page.view === 'account' ? account : page.view === 'help' ? <main className="pad"><Help role="family" go={go} /></main> : page.view === 'alerts' ? <main className="pad"><Notifications s={s} onOpen={(n) => { setId(n.student); go(VIEWS[n.kind]) }} /></main> : <main className="pad narrow">
       {several && !['home', 'child'].includes(page.view) && <Seg label="Enfant" value={child.id} onChange={setId} options={s.family.map((c) => [c.id, c.first_name])} />}
-      {s.alertsOff && page.view === 'home' && <div className="found"><b>Les notifications sont coupées.</b> Vous ne serez pas prévenu des absences. <button type="button" className="rowlink" style={{ textDecoration: 'underline' }} onClick={openAlertSettings}>Les activer</button></div>}
+      {s.alertsOff && page.view === 'home' && <div className="found"><b>Les notifications sont coupées.</b> Vous ne serez pas prévenu des absences ni des notes. <button type="button" className="rowlink" style={{ textDecoration: 'underline' }} onClick={openAlertSettings}>Les activer</button></div>}
       {child ? <View key={child.id} s={s} c={child} go={go} toast={toast} unread={unread} onPick={(x) => { setId(x); go('child') }} /> : <Empty>{s.sync.running ? 'Chargement…' : s.sync.error || 'Aucun élève rattaché. Ajoutez un code dans « Mon compte ».'}</Empty>}
       {page.view === 'home' && store.current()?.role === 'parent' && <button type="button" className="linkbtn" onClick={() => setAdding(true)}>+ Ajouter un enfant</button>}
       {adding && <JoinSheet parent onClose={() => setAdding(false)} />}
@@ -70,6 +71,7 @@ function Home({ c, go, unread, toast }) {
     ['absences', 'absences', 'Absences', open ? open + ' non justifiée' + (open > 1 ? 's' : '') : c.absences.length ? 'Toutes justifiées' : 'Aucune'],
     ['reports', 'reports', 'Bulletin', report ? termName(report.term, report.terms) + ' : ' + avg20(report.avg) : 'Pas encore publié'],
     ['card', 'card', 'Carte', 'Carte scolaire'],
+    ['path', 'path', 'Parcours', 'Année par année'],
     ['marks', 'grades', 'Notes', last ? 'Dernière : ' + (last.absent ? 'Abs' : mark(last.value) + '/' + mark(last.max)) : 'Pas encore de note'],
     ['notices', 'notices', 'Devoirs', unread ? plural(unread, 'nouveau', 'nouveaux') : 'Et messages', unread],
     ['program', 'program', 'Programme', chapters.length ? chapters.filter((x) => x.done).length + ' / ' + chapters.length + ' chapitres' : 'De l\'année'],
@@ -82,6 +84,8 @@ function Home({ c, go, unread, toast }) {
     <Tiles label={'Dossier de ' + c.first_name} items={tiles.map(([key, icon, title, sub, badge]) => ({ key, icon, title, sub, badge, onClick: () => go(key) }))} />
   </>
 }
+
+const Parcours = ({ c, toast }) => <Path history={c.history || []} reports={c.reports} toast={toast} />
 
 function Program({ c }) {
   const list = c.courses.map((x) => ({ ...x, chapters: (c.programs || []).find((p) => p.course_uid === x.uid)?.chapters || [] })).filter((x) => x.chapters.length)

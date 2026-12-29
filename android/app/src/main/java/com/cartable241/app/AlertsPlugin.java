@@ -7,7 +7,7 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
-/** Relie l'application web (src/alerts.js) au relevé des absences en arrière-plan. */
+/** Relie l'application web (src/alerts.js) au relevé des notifications en arrière-plan. */
 @CapacitorPlugin(name = "Alerts")
 public class AlertsPlugin extends Plugin {
 

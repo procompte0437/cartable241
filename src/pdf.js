@@ -171,6 +171,7 @@ export const cardOf = (school, x, cls) => ({ ...x, name: store.studentName(x), c
 
 // ------------------------------------------------------------------ codes des familles
 
+/** Sans classe : toute l'école, et chaque coupon porte la classe de l'élève. */
 export async function codes(school, students, cls) {
   const ready = students.filter((x) => x.parent_code)
   if (!ready.length) throw new Error('les codes ne sont pas encore arrivés, connectez-vous à internet')
@@ -184,7 +185,7 @@ export async function codes(school, students, cls) {
     doc.setLineDashPattern([2, 2], 0)
     doc.rect(12, y, 186, h)
     doc.setLineDashPattern([], 0)
-    fit(doc, school.name + ' - ' + cls, 17, y + 7, 176, 9.5, { color: MUTED })
+    fit(doc, school.name + ' - ' + (cls || store.className(x.class_uid)), 17, y + 7, 176, 9.5, { color: MUTED })
     fit(doc, store.studentName(x), 17, y + 14, 176, 14, { bold: true })
     ;[['Code parent', x.parent_code, 17], ['Code élève', x.student_code, 108]].forEach(([label, code, cx]) => {
       doc.setFillColor(...SOFT)
@@ -195,9 +196,9 @@ export async function codes(school, students, cls) {
       doc.setTextColor(...DARK)
       doc.text(code, cx + 30, y + 27)
     })
-    fit(doc, 'Installez Cartable241, créez votre compte et entrez votre code. Gardez-le pour vous : il donne accès aux notes de l\'enfant.', 17, y + 39, 176, 8.5, { color: MUTED })
+    fit(doc, 'Installez Cartable241, touchez « Se connecter » et entrez votre code. Gardez-le pour vous : il donne accès aux notes de l\'enfant.', 17, y + 39, 176, 8.5, { color: MUTED })
   })
-  await finish(doc, 'Codes ' + cls)
+  await finish(doc, 'Codes ' + (cls || school.name))
 }
 
 // ------------------------------------------------------------------ paiements

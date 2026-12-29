@@ -1,4 +1,4 @@
-// Alertes d'absence des parents dans l'application Android : le téléphone les relève
+// Notifications de l'application Android (absences, notes, messages…) : le téléphone les relève
 // lui-même en arrière-plan (android/…/Alerts.java), même quand l'application est fermée.
 import { registerPlugin } from '@capacitor/core'
 

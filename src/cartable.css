@@ -55,7 +55,7 @@ select.field:disabled{opacity:.6}
 textarea.field{min-height:110px;resize:vertical}
 .lbl{display:block;font-size:14px;font-weight:600;margin:12px 0 5px}
 .err{color:var(--red);font-weight:600;margin-top:8px;min-height:1.3em}
-.secret{position:relative}.secret .field{padding-right:54px}.eye{position:absolute;right:5px;top:50%;transform:translateY(-50%);width:42px;height:42px;font-size:18px}
+.secret{position:relative}.secret .field{padding-right:54px}.secret .code::placeholder{letter-spacing:.05em}.eye .i{width:22px;height:22px;display:block;margin:auto;color:var(--mut)}.lock .back{position:absolute;left:12px;top:calc(12px + env(safe-area-inset-top));color:var(--k)}.eye{position:absolute;right:5px;top:50%;transform:translateY(-50%);width:42px;height:42px;font-size:18px}
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
 
 .ov{position:fixed;inset:0;background:rgba(5,15,30,.5);display:flex;align-items:flex-end;justify-content:center;z-index:30}
@@ -121,7 +121,7 @@ button.item:hover{background:var(--sel)}
 .idcard{background:var(--k);color:#fff;border-radius:16px;padding:18px;display:flex;gap:16px;align-items:center;max-width:430px;margin:0 auto 14px}
 .idcard b{display:block;font-weight:700;font-size:19px;line-height:1.2;color:var(--y)}.idcard small{display:block;margin-top:3px}
 
-.lock{min-height:100dvh;padding:36px 20px;max-width:420px;margin:0 auto}
+.lock{position:relative;min-height:100dvh;padding:36px 20px;max-width:420px;margin:0 auto}
 .lock .logo{display:block;width:84px;height:84px;border-radius:20px;margin:0 auto 12px}
 .lock h1{text-align:center;margin:0 0 4px;font-size:25px;font-weight:700}.lock>p{text-align:center;margin:0 0 14px;color:var(--mut)}
 .lock .btn{width:100%;margin-top:8px}
@@ -221,10 +221,12 @@ button.item:hover{background:var(--sel)}
 .codes{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(290px,1fr))}.codes .card{margin:0}
 
 /* les classes : --c est leur couleur */
-.board{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-.board button{background:var(--c);color:#fff;border-radius:16px;min-height:104px;padding:16px 10px;text-align:center}.board button:hover{filter:brightness(1.1)}
-.board b{display:block;font-size:26px;font-weight:700;line-height:1.2;overflow-wrap:anywhere}.board small{display:block;font-size:14px;margin-top:2px}
-@media(min-width:700px){.board{grid-template-columns:repeat(auto-fill,minmax(170px,1fr))}}
+.board{display:grid;gap:12px}
+.board section{display:flex;gap:6px}.board h2{flex:none;width:52px;margin:0;display:grid;place-items:center;text-align:center;border-radius:12px;background:var(--head);color:var(--c);font-size:17px;font-weight:700;line-height:1.15;overflow-wrap:anywhere}
+.board section>div{flex:1;min-width:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.board button{background:var(--soft);border:1.5px solid var(--edge);border-radius:12px;min-height:66px;padding:8px 2px;text-align:center}.board button:hover{background:var(--head)}
+.board b{display:block;color:var(--c);font-size:16px;font-weight:700;line-height:1.2;overflow-wrap:anywhere}.board small{display:block;font-size:12px;margin-top:2px;color:var(--mut)}
+@media(min-width:700px){.board{display:flex;flex-wrap:wrap}.board section{flex:1 1 118px;max-width:210px;flex-direction:column}.board h2{width:auto;padding:12px 6px;font-size:21px}.board section>div{flex:none;grid-template-columns:minmax(0,1fr);gap:10px}.board button{min-height:86px}.board b{font-size:20px}}
 
 /* photos des élèves, comme les articles d'Ardoise241 : la photo, puis la partie sombre avec les boutons */
 .photos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
@@ -239,10 +241,12 @@ button.item:hover{background:var(--sel)}
 
 /* un élève s'inscrit */
 .btn.yellow{background:var(--y);color:var(--k2)}
-.start .btn{min-height:62px;font-size:19px;margin-top:14px}.start h1{margin-bottom:22px}.start .linkbtn{display:block;margin:20px auto 0}
+.start .btn{min-height:62px;font-size:19px;margin-top:14px}.start h1{margin-bottom:22px}.start .linkbtn{display:block;text-align:center;margin:20px auto 0}
 .picks{display:grid;gap:10px;max-width:640px}.picks button{display:flex;align-items:center;gap:14px;background:var(--w);border:1px solid var(--line);border-radius:14px;padding:18px 16px;text-align:left}.picks button:hover{border-color:var(--k)}.picks svg.i{width:28px;height:28px;color:var(--k)}.picks b{display:block;font-size:18px;line-height:1.25}.picks small{color:var(--mut)}.picks .chev{font-size:24px;color:var(--mut)}
 .selfie{max-width:420px;margin:0 auto}.selfie>.btn{width:100%;margin-top:8px;min-height:52px}.selfie h2,.selfie p{text-align:center}.selfie .linkbtn{text-align:center;margin:6px auto 0;width:max-content;cursor:pointer}
 .shotbox{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;width:min(260px,72vw);aspect-ratio:1;margin:0 auto;border-radius:24px;overflow:hidden;background:var(--k);color:#fff}label.shotbox{cursor:pointer}.shotbox svg.i{width:60px;height:60px;color:var(--y)}.shotbox b{font-size:18px}.shotbox img{width:100%;height:100%;object-fit:cover}.shotbox:focus-within,.selfie .linkbtn:focus-within{outline:3px solid #2F7DE1;outline-offset:2px}
 
 /* importer une liste d'élèves */
 .import{max-width:640px}.import ol{list-style:none;margin:0;padding:0;display:grid;gap:12px;counter-reset:n}.import li{background:var(--w);border:1px solid var(--line);border-radius:14px;padding:16px 16px 16px 62px;position:relative;counter-increment:n}.import li::before{content:counter(n);position:absolute;left:16px;top:14px;width:32px;height:32px;border-radius:50%;background:var(--y);color:var(--k2);font-weight:700;display:grid;place-items:center}.import li b{font-size:18px}.import li .hint{margin:4px 0 10px}.import li .hint:last-child{margin-bottom:0}.import label.btn{cursor:pointer}details.found summary{cursor:pointer}details.found ul{margin:8px 0 0;padding-left:20px}
+.checks{display:flex;flex-wrap:wrap;gap:8px}.checks label{display:flex;align-items:center;gap:9px;min-height:46px;padding:7px 13px;background:var(--w);border:1px solid var(--field);border-radius:10px;cursor:pointer}.checks label.on{background:var(--sel);border-color:var(--k);font-weight:600}.checks input{width:19px;height:19px;margin:0;accent-color:var(--k)}.checks small{display:block;color:var(--mut);font-weight:400;font-size:12px}
+.notes .item{align-items:flex-start;padding:12px 14px}.notes .item.new{background:var(--y2)}.notes small+small{margin-top:3px;font-size:12px}.menu .i{width:23px;height:23px}

@@ -20,12 +20,13 @@ import java.net.URL;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-/** Relève les absences sur le serveur et les affiche en notification, même application fermée. */
+/** Relève les nouveautés sur le serveur et les affiche en notification, même application fermée. */
 final class Alerts {
 
     private static final int JOB = 241;
     private static final long EVERY = 15 * 60 * 1000L; // le minimum accepté par Android
-    private static final String CHANNEL = "absences";
+    private static final String ABSENCES = "absences";
+    private static final String SCHOOL = "ecole";
 
     private Alerts() {}
 
@@ -57,7 +58,7 @@ final class Alerts {
         String token = p.getString("token", null);
         if (url == null || token == null) return;
         long after = p.getLong("after", -1);
-        // Notifications coupées : on garde les alertes pour le moment où le parent les réactive.
+        // Notifications coupées : on garde les alertes pour le moment où la personne les réactive.
         if (after >= 0 && !NotificationManagerCompat.from(c).areNotificationsEnabled()) return;
         HttpURLConnection http = null;
         try {
@@ -76,7 +77,7 @@ final class Alerts {
             JSONArray list = data.getJSONArray("alerts");
             for (int i = 0; i < list.length(); i++) {
                 JSONObject a = list.getJSONObject(i);
-                show(c, a.getString("key"), a.getString("title"), a.getString("body"));
+                show(c, a.getString("key"), a.getString("title"), a.getString("body"), SCHOOL.equals(a.optString("channel")) ? SCHOOL : ABSENCES);
             }
             p.edit().putLong("after", data.getLong("last")).commit();
         } catch (Exception e) {
@@ -93,14 +94,14 @@ final class Alerts {
         return out.toString("UTF-8");
     }
 
-    /** key désigne l'absence : une correction remplace la notification précédente. */
-    private static void show(Context c, String key, String title, String body) {
+    /** key désigne l'absence, la note ou le message : une correction remplace la notification précédente. */
+    private static void show(Context c, String key, String title, String body, String channel) {
         NotificationManager manager = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
         if (Build.VERSION.SDK_INT >= 26) {
-            manager.createNotificationChannel(new NotificationChannel(CHANNEL, "Absences et retards", NotificationManager.IMPORTANCE_HIGH));
+            manager.createNotificationChannel(new NotificationChannel(channel, SCHOOL.equals(channel) ? "Notes, messages et vie de l'école" : "Absences et retards", NotificationManager.IMPORTANCE_HIGH));
         }
         Intent open = new Intent(c, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        Notification n = new NotificationCompat.Builder(c, CHANNEL)
+        Notification n = new NotificationCompat.Builder(c, channel)
             .setSmallIcon(R.drawable.ic_alerte).setColor(0xFF12305A)
             .setContentTitle(title).setContentText(body).setStyle(new NotificationCompat.BigTextStyle().bigText(body))
             .setPriority(NotificationCompat.PRIORITY_HIGH).setAutoCancel(true)

@@ -23,9 +23,13 @@ const PATHS = {
   camera: 'M4 7h3l2-3h6l2 3h3v13H4zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z',
   image: 'M4 4h16v16H4zM4 16l5-5 4 4 3-3 4 4M15 9h.01',
   honor: 'M12 14a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM8.5 13L7 21l5-3 5 3-1.5-8',
+  path: 'M5 21V4M5 5h12l-2.5 3.5L17 12H5M11 16h8M11 20h8',
   key: 'M8 19a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM11 12l9-9M16 7l3 3',
   lock: 'M6 11h12v10H6zM8 11V8a4 4 0 0 1 8 0v3',
   program: 'M5 4h14v16H5zM8.5 9l1 1 2-2M8.5 15l1 1 2-2M14 9h2M14 15h2',
+  bell: 'M6 17V11a6 6 0 0 1 12 0v6l2 2H4zM10 21.5h4M12 5V3',
+  eye: 'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
+  eyeoff: 'M4 4l16 16M9.5 5.3A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3 3.8M6.2 7.2A17 17 0 0 0 2 12s3.6 7 10 7a10 10 0 0 0 4.3-.9M9.9 9.9a3 3 0 0 0 4.2 4.2',
   check: 'M5 13l4 4L19 7',
 }
 export const Icon = ({ name }) => <svg className="i" viewBox="0 0 24 24" aria-hidden="true"><path d={PATHS[name]} /></svg>

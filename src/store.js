@@ -28,7 +28,9 @@ const state = {
   photos: {},
   notice: null,
   signups: [], // inscriptions d'élèves qui attendent internet, sans leur photo
-  alertsOff: false, // notifications coupées sur le téléphone d'un parent
+  alertsOff: false, // notifications coupées sur ce téléphone
+  notes: null, // notifications reçues ; null tant qu'elles n'ont jamais été chargées
+  notesSeen: 0, // dernière notification lue
   sync: { running: false, pending: 0, error: '', online: navigator.onLine },
 }
 
@@ -83,6 +85,8 @@ function deviceName() {
   const os = /Android/i.test(ua) ? 'Android' : /iPhone|iPad/i.test(ua) ? 'iPhone' : /Windows/i.test(ua) ? 'Windows' : /Mac/i.test(ua) ? 'Mac' : 'Appareil'
   return os + ' · ' + (isNative() ? 'application' : 'navigateur')
 }
+/** Back-office de gestion, sur le serveur. En développement, il n'est pas sur le même port que l'application. */
+export const adminUrl = (BASE || (import.meta.env.DEV ? 'http://localhost:8000' : '')) + '/gestion/connexion'
 export const isNative = () => !!window.Capacitor?.isNativePlatform?.()
 
 // ---------------------------------------------------------------- démarrage, compte
@@ -92,8 +96,8 @@ export async function boot() {
   if (booted) return
   booted = true
   db.persist()
-  const [token, account, clock, space, family, seen] = await Promise.all(['token', 'account', 'clockOffset', 'space', 'family', 'seenAt'].map(db.meta.get))
-  Object.assign(state, { token: token || null, account: account || null, clockOffset: clock || 0, family: family || [], seenAt: seen || 0 })
+  const [token, account, clock, space, family, seen, notes, notesSeen] = await Promise.all(['token', 'account', 'clockOffset', 'space', 'family', 'seenAt', 'notes', 'notesSeen'].map(db.meta.get))
+  Object.assign(state, { token: token || null, account: account || null, clockOffset: clock || 0, family: family || [], seenAt: seen || 0, notes: notes || null, notesSeen: notesSeen || 0 })
   pickSpace(space)
   if (state.token) await reload()
   await readSignups()
@@ -144,14 +148,10 @@ async function saveAccount(account) {
   if (!current()) { pickSpace(null); await reload() }
 }
 
-const PHONE_KEY = 'cartable241_phone'
-export function knownPhone() { try { return localStorage.getItem(PHONE_KEY) || '' } catch { return '' } }
-function rememberPhone(phone) { try { if (phone) localStorage.setItem(PHONE_KEY, phone); else localStorage.removeItem(PHONE_KEY) } catch { /* sans importance */ } }
-
 async function startSession(data) {
+  try { localStorage.removeItem('cartable241_phone') } catch { /* reste d'une ancienne version */ }
   await db.clearAll()
-  Object.assign(state, { token: data.token, account: null, needsLogin: false, space: null, data: emptyData(), family: [], seenAt: 0 })
-  rememberPhone(data.account.phone)
+  Object.assign(state, { token: data.token, account: null, needsLogin: false, space: null, data: emptyData(), family: [], seenAt: 0, notes: null, notesSeen: 0 })
   await db.meta.set('token', data.token)
   await saveAccount(data.account)
   emit()
@@ -246,18 +246,24 @@ function sendSignups(mine) {
 }
 
 export const checkInvite = (invite) => post('/invite', { invite })
-export async function register({ phone, name, code, confirm, invites, school }) {
-  try {
-    await startSession(await post('/register', { phone, name, code, code_confirmation: confirm, invites, school, device: deviceName() }))
-  } finally { if (school) forgetSchools() }
-}
-export async function login(phone, code) {
-  await startSession(await post('/login', { phone, code, device: deviceName() }))
+/** Le code suffit : le serveur sait à qui il appartient et renvoie son espace. */
+export async function enter(code) {
+  await startSession(await post('/enter', { code, device: deviceName() }))
 }
 /** Jeton révoqué : on se reconnecte sans effacer ce qui attend d'être envoyé. */
 export async function relogin(code) {
-  const data = await post('/login', { phone: state.account?.phone, code, device: deviceName() })
+  const mine = current()
+  const data = /^\d{6}$/.test(code.trim()) && state.account?.phone // ancien compte : numéro et code à 6 chiffres
+    ? await post('/login', { phone: state.account.phone, code: code.trim(), device: deviceName() })
+    : await post('/enter', { code, device: deviceName() })
+  // Le code de quelqu'un d'autre enverrait à son nom ce qui attend sur ce téléphone.
+  const same = !mine || data.account.spaces.some((x) => x.key === mine.key && x.staff === mine.staff && x.role === mine.role)
   state.token = data.token
+  if (!same) {
+    try { await post('/logout') } catch { /* le jeton ne sert plus */ }
+    state.token = (await db.meta.get('token')) || null
+    throw new Error('Ce code est celui d\'une autre personne.')
+  }
   state.needsLogin = false
   await db.meta.set('token', data.token)
   await saveAccount(data.account)
@@ -272,7 +278,7 @@ async function forgetAll() {
   gradeCodes.clear()
   await db.clearAll()
   for (const url of Object.values(state.photos)) if (url) URL.revokeObjectURL(url)
-  Object.assign(state, { token: null, account: null, needsLogin: false, space: null, data: emptyData(), family: [], photos: {}, notice: null, alertsOff: false })
+  Object.assign(state, { token: null, account: null, needsLogin: false, space: null, data: emptyData(), family: [], photos: {}, notice: null, alertsOff: false, notes: null, notesSeen: 0 })
   state.sync.pending = 0
   emit()
 }
@@ -282,7 +288,6 @@ export async function logout() {
 }
 export async function deleteAccount(code, withSchools) {
   await post('/account/delete', { code, with_schools: withSchools })
-  rememberPhone('')
   await forgetAll()
 }
 
@@ -299,11 +304,7 @@ export async function join(invite) {
   emit()
   return data.space
 }
-export async function createSchool(school) {
-  try { await accountCall('/schools', school) } finally { forgetSchools() }
-}
 export const saveProfile = (name) => accountCall('/profile', { name })
-export const changeCode = (current_, code, confirm) => accountCall('/code', { current: current_, code, code_confirmation: confirm })
 export const saveSchool = (values) => accountCall('/schools/' + schoolId(), values)
 export async function refreshAccount() {
   await saveAccount((await http('/me')).account)
@@ -617,10 +618,10 @@ export async function markRead() {
   emit()
 }
 
-let alertsFor = null // jeton pour lequel le relevé des absences est en place
-async function watchAbsences(children, fresh) {
+let alertsFor = null // jeton pour lequel le relevé en arrière-plan est en place
+/** fresh : des nouveautés viennent d'arriver, le téléphone les relève tout de suite. */
+async function watchAlerts(fresh) {
   if (!isNative()) return
-  if (!children.some((c) => c.relation === 'parent')) { if (alertsFor) { alertsFor = null; await stopAlerts() } return }
   if (alertsFor === state.token && !fresh && !state.alertsOff) return
   const token = state.token
   const ok = await startAlerts(BASE, token)
@@ -629,39 +630,48 @@ async function watchAbsences(children, fresh) {
   state.alertsOff = !ok
 }
 
-async function gotFamily({ children, account }) {
-  const before = new Map(state.family.map((c) => [c.id, c]))
-  const news = []
-  const told = [] // déjà annoncé par le relevé des absences : bandeau seulement
-  for (const c of children) {
-    const old = before.get(c.id)
-    if (!old) continue // premier chargement : rien à annoncer
-    const count = (key, field) => { const id = (x) => (x.year || '') + x[field]; const had = new Set(old[key].map(id)); return c[key].filter((x) => !had.has(id(x))).length }
-    const g = count('evaluations', 'uid')
-    if (g) news.push(c.first_name + ' : ' + (g > 1 ? g + ' nouvelles notes' : 'nouvelle note'))
-    if (count('absences', 'id')) (isNative() && c.relation === 'parent' ? told : news).push(c.first_name + ' : absence ou retard signalé')
-    if (count('reports', 'term')) news.push(c.first_name + ' : bulletin disponible')
-    if (count('notices', 'uid')) news.push('Nouveau message de l\'école')
+/** Nouveautés qui concernent ce compte, tous ses espaces ensemble. */
+async function loadNotes(token) {
+  const { notifications: notes } = await http('/notifications')
+  if (state.token !== token) return
+  const last = Math.max(0, ...notes.map((n) => n.id))
+  const first = state.notes === null
+  const known = Math.max(state.notesSeen, ...(state.notes || []).map((n) => n.id))
+  const news = first ? [] : notes.filter((n) => n.id > known)
+  state.notes = notes
+  await db.meta.set('notes', notes)
+  if (first) await notesRead(last) // nouveau téléphone : le passé n'est pas une nouveauté
+  if (news.length) {
+    state.notice ||= news.length > 3 ? news.length + ' nouvelles notifications' : news.map((n) => n.title).join('\n')
+    showInBrowser(news)
   }
+  watchAlerts(news.length > 0).then(emit).catch(() => {}) // sans attendre la réponse de la personne
+}
+export const unreadNotes = () => (state.notes || []).filter((n) => n.id > state.notesSeen).length
+export async function notesRead(last = Math.max(state.notesSeen, ...(state.notes || []).map((n) => n.id))) {
+  if (last === state.notesSeen) return
+  state.notesSeen = last
+  await db.meta.set('notesSeen', last)
+  emit()
+}
+
+// Dans un navigateur, les notifications s'affichent tant que l'onglet reste ouvert, même caché.
+export const browserAlerts = () => (isNative() || !('Notification' in window) || !navigator.serviceWorker ? null : Notification.permission)
+export async function askBrowserAlerts() { await Notification.requestPermission(); emit() }
+async function showInBrowser(news) {
+  if (browserAlerts() !== 'granted' || document.visibilityState === 'visible') return
+  const worker = await navigator.serviceWorker.getRegistration()
+  for (const n of news.slice(0, 5)) worker?.showNotification(n.title, { body: n.body, icon: '/icon192.png', tag: 'n' + n.id })
+}
+
+async function gotFamily({ children, account }) {
   state.family = await withReasons(children)
   await db.meta.set('family', state.family)
   await saveAccount(account)
-  if (news.length || told.length) state.notice = [...new Set([...told, ...news])].join('\n')
-  if (news.length) notify([...new Set(news)].join('\n'))
   prefetchImages(children).catch(() => {}) // réessayé à la prochaine synchronisation
-  watchAbsences(children, told.length > 0).then(emit).catch(() => {}) // sans attendre la réponse du parent
   emit()
 }
 export function clearNotice() { state.notice = null }
-
-async function notify(body) {
-  if (!isNative() || document.visibilityState === 'visible') return
-  try {
-    const { LocalNotifications } = await import('@capacitor/local-notifications')
-    const ok = await LocalNotifications.requestPermissions()
-    if (ok.display === 'granted') await LocalNotifications.schedule({ notifications: [{ id: Date.now() % 2147483647, title: 'Cartable241', body }] })
-  } catch { /* sans importance */ }
-}
 
 // ---------------------------------------------------------------- synchronisation
 
@@ -722,6 +732,8 @@ async function syncOnce() {
     else if (sp.key === state.space || dirty.has(sp.school.id)) await attempt(async () => { await syncSchool(sp.school.id, token); if (state.token === token) await sendImages(sp.school.id, token) })
   }
   if (!state.account?.spaces?.length) await attempt(refreshAccount)
+  // Ancien serveur ou coupure : la dernière liste reçue reste affichée.
+  if (state.token === token && !offline) await loadNotes(token).catch(() => {})
   if (state.token === token) await reload()
   Object.assign(state.sync, { running: false, error, online: !offline && navigator.onLine })
   emit()

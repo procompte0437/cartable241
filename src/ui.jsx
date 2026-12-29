@@ -51,14 +51,14 @@ function isWeak(code) {
   return (steps.size === 1 && Math.abs([...steps][0]) <= 1) || /^(\d{1,3})\1+$/.test(code)
 }
 
-/** choose : la personne choisit un nouveau code, on lui signale s'il est faible. */
-export function Secret({ choose, ...props }) {
+/** Masqué par défaut, l'œil le montre. choose : nouveau code, signalé s'il est faible. letters : code remis par l'école. */
+export function Secret({ choose, letters, ...props }) {
   const [show, setShow] = useState(false)
   return <>
     <div className="secret">
-      <input className="field" type={show ? 'text' : 'password'} inputMode="numeric" maxLength={6} autoComplete="off" placeholder="••••••" {...props}
-        onChange={(e) => props.onChange(e.target.value.replace(/\D/g, ''))} />
-      <button type="button" className="eye" onClick={() => setShow((v) => !v)} aria-label={show ? 'Masquer le code' : 'Afficher le code'}>{show ? '🙈' : '👁️'}</button>
+      <input className={'field' + (letters ? ' code' : '')} type={show ? 'text' : 'password'} inputMode={letters ? 'text' : 'numeric'} maxLength={letters ? 14 : 6} autoComplete="off" autoCapitalize={letters ? 'characters' : undefined} spellCheck={false} placeholder={letters ? 'Ex : P7KQ2M9XD' : '••••••'} {...props}
+        onChange={(e) => props.onChange(letters ? e.target.value.toUpperCase() : e.target.value.replace(/\D/g, ''))} />
+      <button type="button" className="eye" onClick={() => setShow((v) => !v)} aria-label={show ? 'Masquer le code' : 'Afficher le code'}><Icon name={show ? 'eyeoff' : 'eye'} /></button>
     </div>
     {choose && <div role="status">{isWeak(props.value) && <p className="weak"><b>Code faible.</b> Il est facile à deviner. Vous pouvez quand même le garder.</p>}</div>}
   </>
@@ -85,44 +85,12 @@ export function placeFields(places, required = true) {
   ]
 }
 
-const NEW = 'new'
-/**
- * Établissement choisi dans la liste : sa province et sa ville se remplissent toutes seules.
- * Choisir d'abord la province ou la ville raccourcit la liste ; une fois l'école choisie, elle redevient complète pour pouvoir changer. On n'écrit le nom que s'il n'y est pas.
- */
-export function schoolFields(places) {
-  const typed = { k: 'school', label: 'Nom de l\'établissement', required: true, max: 80 }
-  if (!places.length) return [typed, ...placeFields(places)]
-  const [province, city] = placeFields(places)
-  const list = store.schools()
-  const cities = places.flatMap((p) => p.cities.map((c) => ({ ...c, province: p.id })))
-  const same = (a, b) => String(a) === String(b)
-  const unpick = (v) => (v.school_id === NEW ? {} : { school_id: '' })
-  const groups = (v) => cities.filter((c) => (v.school_id && v.school_id !== NEW) || (v.city_id ? same(c.id, v.city_id) : !v.province_id || same(c.province, v.province_id)))
-    .sort((a, b) => a.name.localeCompare(b.name))
-    .map((c) => [c.name, (list || []).filter((x) => x.cityId === c.id).map((x) => [x.id, x.name + (x.taken ? ' (déjà inscrit)' : ''), x.taken])])
-    .filter(([, l]) => l.length)
-  return [
-    { k: 'school_id', label: 'Nom de l\'établissement', required: true, disabled: !list, groups,
-      empty: list === null ? 'Liste indisponible, vérifiez internet' : list ? 'Choisir l\'établissement' : 'Chargement…',
-      options: [[NEW, '+ Mon école n\'est pas dans la liste']],
-      fill: (id) => { if (!id) return { province_id: '', city_id: '' }; const c = cities.find((y) => y.id === list.find((x) => same(x.id, id))?.cityId); return c ? { province_id: c.province, city_id: c.id } : {} } },
-    { ...typed, label: 'Écrivez le nom de votre école', show: (v) => v.school_id === NEW },
-    { ...province, fill: (_, v) => ({ city_id: '', ...unpick(v) }) }, { ...city, fill: (_, v) => unpick(v) },
-  ]
-}
-/** Ce que le serveur attend : la fiche choisie, ou le nom d'une nouvelle école. */
-export function schoolValues(v) {
-  const id = v.school_id && v.school_id !== NEW ? Number(v.school_id) : null
-  return id ? { id } : { name: v.school, city: v.city, city_id: v.city_id || null }
-}
-
 /** Un champ et son libellé, avec ses listes calculées à partir des autres valeurs. */
 export function FieldRow({ f, v, set }) {
   const calc = (x) => (typeof x === 'function' ? x(v) : x)
   return (
-    <div className={['area', 'images'].includes(f.type) ? 'full' : undefined}>
-      <label className="lbl" htmlFor={'f-' + f.k}>{f.label}</label>
+    <div className={['area', 'images', 'checks'].includes(f.type) ? 'full' : undefined}>
+      {f.type === 'checks' ? <span className="lbl" id={'l-' + f.k}>{f.label}</span> : <label className="lbl" htmlFor={'f-' + f.k}>{f.label}</label>}
       <Field f={{ ...f, options: calc(f.options), groups: calc(f.groups), empty: calc(f.empty), disabled: calc(f.disabled) }} value={v[f.k]}
         onChange={(x) => set((o) => ({ ...o, [f.k]: x, ...(f.resets && { [f.resets]: '' }), ...f.fill?.(x, o) }))} />
       {f.note?.(v) && <small className="mut" role="status">{f.note(v)}</small>}
@@ -134,13 +102,20 @@ const option = ([v, l, off]) => <option key={v} value={v} disabled={off}>{l}</op
 
 function Field({ f, value, onChange }) {
   const common = { className: 'field', id: 'f-' + f.k, value: value ?? '', onChange: (e) => onChange(e.target.value) }
-  if (f.type === 'secret') return <Secret id={common.id} choose={f.choose} value={value ?? ''} onChange={onChange} />
+  if (f.type === 'secret') return <Secret id={common.id} choose={f.choose} letters={f.letters} value={value ?? ''} onChange={onChange} />
   if (f.type === 'images') return <ImagesField id={common.id} value={value || []} onChange={onChange} />
+  if (f.type === 'checks') return <Checks id={'l-' + f.k} options={f.options} value={value || []} onChange={onChange} />
   if (f.type === 'area') return <textarea {...common} maxLength={f.max} placeholder={f.placeholder} />
   if (f.options) {
     return <select {...common} disabled={f.disabled}>{f.empty !== undefined && <option value="">{f.empty}</option>}{f.groups?.map(([name, l]) => <optgroup key={name} label={name}>{l.map(option)}</optgroup>)}{f.options.map(option)}</select>
   }
   return <input {...common} type={f.type || 'text'} inputMode={f.inputMode} maxLength={f.max} placeholder={f.placeholder} />
+}
+
+/** Plusieurs choix : [valeur, libellé, précision]. */
+function Checks({ id, options, value, onChange }) {
+  return <div className="checks" role="group" aria-labelledby={id}>{options.map(([k, l, more]) => <label key={k} className={value.includes(k) ? 'on' : ''}>
+    <input type="checkbox" checked={value.includes(k)} onChange={(e) => onChange(e.target.checked ? [...value, k] : value.filter((x) => x !== k))} /><span>{l}{more && <small>{more}</small>}</span></label>)}</div>
 }
 
 /** Photos d'un devoir : prises avec le téléphone ou choisies, réduites tout de suite. */
@@ -262,7 +237,7 @@ export function JoinSheet({ parent, onClose }) {
         <p>{parent ? 'Entrez un code parent. Il commence par P et ouvre tous vos enfants de la même école.' : 'Entrez le code remis par l\'école. Vous pouvez en ajouter plusieurs, l\'un après l\'autre.'}</p>
         {added.map((x, i) => <div className="found" key={i}><Invited x={x} /></div>)}
         <label className="lbl" htmlFor="join">{added.length ? 'Un autre code' : 'Code remis par l\'école'}</label>
-        <input id="join" className="field code" autoCapitalize="characters" autoComplete="off" maxLength={14} placeholder="Ex : P7KQ2M9XD" value={code} onChange={(e) => setCode(e.target.value)} />
+        <Secret id="join" letters value={code} onChange={setCode} />
         <div className="err" role="alert">{err}</div>
         <div className="btns"><button className="btn out" type="button" onClick={close}>{added.length ? 'Terminer' : 'Annuler'}</button><button className="btn dark" disabled={busy}>{busy ? '…' : 'Ajouter'}</button></div>
       </form>
@@ -306,13 +281,16 @@ export function useSideNav() {
   return { docked, open: docked ? !hidden : over, show: () => toggle(true), hide: () => toggle(false) }
 }
 
-export function Top({ title, sub, onBack, onMenu, badge, children }) {
+export const spaceLabel = (x) => (x.key === 'family' ? (x.role === 'student' ? 'Mon espace élève' : 'Mes enfants') : x.school.name)
+
+export function Top({ title, sub, onBack, onMenu, onAccount, badge, children }) {
   return (
     <header className="top">
       {onBack && <button className="back" type="button" onClick={onBack} aria-label="Retour">‹</button>}
       {onMenu && <button className="menu" type="button" onClick={onMenu} aria-label="Ouvrir le menu"><span /><span /><span />{badge > 0 && <i>{badge}</i>}</button>}
       <div className="grow"><h1>{title}</h1>{sub && <p>{sub}</p>}</div>
       {children}
+      {onAccount && <button className="menu" type="button" onClick={onAccount} aria-label="Mon compte" title="Mon compte"><Icon name="account" /></button>}
     </header>
   )
 }
@@ -325,7 +303,6 @@ export function SideNav({ s, items, current, docked, onPick, onHide }) {
     return () => document.body.classList.remove('docked')
   }, [docked])
   const here = store.current()
-  const label = (x) => (x.key === 'family' ? (x.role === 'student' ? 'Mon espace élève' : 'Mes enfants') : x.school.name)
   return (
     <div className={docked ? 'sidenav-dock' : 'sidenav-ov'} onClick={(e) => { if (!docked && e.target === e.currentTarget) onHide() }}>
       {!docked && <BackCloses onBack={onHide} />}
@@ -341,7 +318,7 @@ export function SideNav({ s, items, current, docked, onPick, onHide }) {
           {s.account.spaces.length > 1 && <li className="dsep">Changer d'espace</li>}
           {s.account.spaces.length > 1 && s.account.spaces.map((x) => (
             <li key={x.key}><button type="button" className={here?.key === x.key ? 'on' : ''} onClick={() => { picked(); store.setSpace(x.key) }}>
-              <span className="di"><Icon name={x.key === 'family' ? 'staff' : 'classes'} /></span><span className="dl">{label(x)}</span>
+              <span className="di"><Icon name={x.key === 'family' ? 'staff' : 'classes'} /></span><span className="dl">{spaceLabel(x)}</span>
             </button></li>
           ))}
         </ul>

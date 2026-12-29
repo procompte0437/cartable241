@@ -24,7 +24,7 @@
 
         </activity>
 
-        <!-- Relève les absences en arrière-plan pour prévenir les parents. -->
+        <!-- Relève les nouveautés en arrière-plan pour prévenir chacun. -->
         <service
             android:name=".AlertsJob"
             android:exported="false"
