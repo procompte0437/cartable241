@@ -18,12 +18,12 @@ export function Signup({ onExit }) {
   const back = () => (cls ? setCls(null) : school ? setSchool(null) : onExit())
   useBackClose(() => setSchool(null), !!school, STEP)
   useBackClose(() => setCls(null), !!cls, STEP)
-  const title = cls ? 'Je m\'inscris' : school ? (school.open === false ? 'Pas encore ouvert' : 'Je choisis ma classe') : 'Je choisis mon établissement'
+  const title = cls ? 'Je m\'inscris' : school ? (school.open === false ? 'Établissement fermé' : 'Je choisis ma classe') : 'Je choisis mon établissement'
   useEffect(() => { window.scrollTo(0, 0) }, [school, cls])
   return <>
     <Top title={title} sub={cls ? cls.name + ' · ' + school.name : school?.name} onBack={back} />
     <main className="pad">
-      {!school ? <Schools look={look} setLook={setLook} onPick={setSchool} /> : school.open === false ? <Empty>Cet établissement n'utilise pas encore Cartable241.<br />Demande à la direction de l'ouvrir.</Empty> : !cls ? <Classes school={school} onClass={setCls} /> : <SignupForm school={school.id} cls={cls} onExit={onExit} />}
+      {!school ? <Schools look={look} setLook={setLook} onPick={setSchool} /> : school.open === false ? <Empty>Cet établissement n'est pas ouvert sur Cartable241.<br />Demande à la direction de l'ouvrir.</Empty> : !cls ? <Classes school={school} onClass={setCls} /> : <SignupForm school={school.id} cls={cls} onExit={onExit} />}
     </main>
   </>
 }
@@ -52,7 +52,7 @@ function Schools({ look: { q, page }, setLook, onPick }) {
   const turn = (to) => { setLook({ q, page: to }); window.scrollTo(0, 0) }
   return <>
     {list.length > 6 && <div className="bar stick"><div className="search"><Icon name="search" /><input className="field" type="search" aria-label="Chercher mon établissement" placeholder="Nom ou ville" value={q} onChange={(e) => { setLook({ q: e.target.value, page: 0 }); window.scrollTo(0, 0) }} /></div></div>}
-    <div className="picks">{shown.slice(at * PAGE, (at + 1) * PAGE).map((x) => <button type="button" key={x.id} className={x.open === false ? 'off' : undefined} onClick={() => onPick(x)}><Icon name="classes" /><span className="grow"><b>{x.name}</b><small>{[x.city, x.open === false && 'pas encore ouvert'].filter(Boolean).join(' · ')}</small></span><span className="chev">›</span></button>)}</div>
+    <div className="picks">{shown.slice(at * PAGE, (at + 1) * PAGE).map((x) => <button type="button" key={x.id} className={x.open === false ? 'off' : undefined} onClick={() => onPick(x)}><Icon name="classes" /><span className="grow"><b>{x.name}</b><small>{[x.city, x.open === false && 'pas ouvert'].filter(Boolean).join(' · ')}</small></span><span className="chev">›</span></button>)}</div>
     {pages > 1 && <nav className="pager" aria-label="Pages">
       <button type="button" className="btn" disabled={at === 0} onClick={() => turn(at - 1)}>‹ Précédent</button>
       <span role="status">{at + 1} / {pages}</span>
